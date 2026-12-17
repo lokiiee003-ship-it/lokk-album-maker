@@ -1,0 +1,188 @@
+/* Drawing sheets: SVG for the on-screen editor, canvas for print export.
+   Both use the same shape paths and crop maths so the export matches the screen. */
+const Render = (() => {
+  const SHAPES = { rect: 'Square', round: 'Rounded', capsule: 'Capsule', circle: 'Circle / oval', arch: 'Arch top', archdown: 'Arch bottom',
+    dR: 'D shape right', dL: 'D shape left', diagR: 'Diagonal right', diagL: 'Diagonal left', leaf: 'Leaf' };
+
+  function shapePath(s, w, h, ox = 0, oy = 0) {
+    const X = v => (ox + v).toFixed(4), Y = v => (oy + v).toFixed(4), n = v => v.toFixed(4);
+    const rr = r => { r = Math.min(r, w / 2, h / 2);
+      return `M${X(r)} ${Y(0)}H${X(w - r)}A${n(r)} ${n(r)} 0 0 1 ${X(w)} ${Y(r)}V${Y(h - r)}A${n(r)} ${n(r)} 0 0 1 ${X(w - r)} ${Y(h)}H${X(r)}A${n(r)} ${n(r)} 0 0 1 ${X(0)} ${Y(h - r)}V${Y(r)}A${n(r)} ${n(r)} 0 0 1 ${X(r)} ${Y(0)}Z`; };
+    switch (s) {
+      case 'round': return rr(Math.min(w, h) * .07);
+      case 'capsule': return rr(Math.min(w, h) / 2);
+      case 'circle': return `M${X(0)} ${Y(h / 2)}A${n(w / 2)} ${n(h / 2)} 0 1 1 ${X(w)} ${Y(h / 2)}A${n(w / 2)} ${n(h / 2)} 0 1 1 ${X(0)} ${Y(h / 2)}Z`;
+      case 'arch': { const r = Math.min(w / 2, h); return `M${X(0)} ${Y(h)}V${Y(r)}A${n(w / 2)} ${n(r)} 0 0 1 ${X(w)} ${Y(r)}V${Y(h)}Z`; }
+      case 'archdown': { const r = Math.min(w / 2, h); return `M${X(0)} ${Y(0)}H${X(w)}V${Y(h - r)}A${n(w / 2)} ${n(r)} 0 0 1 ${X(0)} ${Y(h - r)}Z`; }
+      case 'dR': { const r = Math.min(w, h / 2); return `M${X(0)} ${Y(0)}H${X(w - r)}A${n(r)} ${n(h / 2)} 0 0 1 ${X(w - r)} ${Y(h)}H${X(0)}Z`; }
+      case 'dL': { const r = Math.min(w, h / 2); return `M${X(w)} ${Y(0)}V${Y(h)}H${X(r)}A${n(r)} ${n(h / 2)} 0 0 1 ${X(r)} ${Y(0)}Z`; }
+      case 'diagR': { const d = w * .16; return `M${X(0)} ${Y(0)}H${X(w)}L${X(w - d)} ${Y(h)}H${X(0)}Z`; }
+      case 'diagL': { const d = w * .16; return `M${X(d)} ${Y(0)}H${X(w)}V${Y(h)}H${X(0)}Z`; }
+      case 'leaf': { const r = Math.min(w, h) * .4; return `M${X(r)} ${Y(0)}H${X(w)}V${Y(h - r)}A${n(r)} ${n(r)} 0 0 1 ${X(w - r)} ${Y(h)}H${X(0)}V${Y(r)}A${n(r)} ${n(r)} 0 0 1 ${X(r)} ${Y(0)}Z`; }
+      default: return `M${X(0)} ${Y(0)}H${X(w)}V${Y(h)}H${X(0)}Z`;
+    }
+  }
+
+  /* where the photo sits inside its frame (w x h) for a crop position and zoom */
+  function cover(ar, w, h, px, py, zoom) {
+    let iw, ih;
+    if (ar > w / h) { ih = h * zoom; iw = ih * ar; } else { iw = w * zoom; ih = iw / ar; }
+    return { x: (w - iw) * px, y: (h - ih) * py, w: iw, h: ih };
+  }
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const col = (c, sp) => {
+    if (!c || c[0] !== '@') return c;
+    const p = Color.palette(sp.accent || '#9b7bd1');
+    return p[c.slice(1)] || p.accent;
+  };
+  const border = it => Math.max(0, Math.min(it.border || 0, it.w / 3, it.h / 3));
+
+  /* ---------- SVG ---------- */
+  function svgItem(sp, it, pre) {
+    const id = pre + it.id, w = it.w, h = it.h;
+    let s = `<g data-id="${it.id}" transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}" opacity="${it.opacity ?? 1}">`;
+    if (it.kind === 'block') {
+      s += `<path d="${shapePath(it.shape || 'rect', w, h)}" fill="${col(it.color, sp)}"/>`;
+    } else if (it.kind === 'photo') {
+      const b = border(it), outer = shapePath(it.shape, w, h), inner = b ? shapePath(it.shape, w - 2 * b, h - 2 * b, b, b) : outer;
+      if (it.shadow) s += `<filter id="${id}s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${it.shadow}"/></filter>
+        <path d="${outer}" transform="translate(${it.shadow * .4} ${it.shadow * .6})" fill="#000" opacity=".35" filter="url(#${id}s)"/>`;
+      if (b) s += `<path d="${outer}" fill="${col(it.borderColor, sp)}"/>`;
+      const mask = it.mask && S.assets.get(it.mask);
+      if (mask) s += `<mask id="${id}c" maskUnits="userSpaceOnUse" style="mask-type:alpha"><image href="${mask.url}" x="${b}" y="${b}" width="${w - 2 * b}" height="${h - 2 * b}" preserveAspectRatio="none"/></mask><g mask="url(#${id}c)">`;
+      else s += `<clipPath id="${id}c"><path d="${inner}"/></clipPath><g clip-path="url(#${id}c)">`;
+      const p = it.photo != null && S.photos[it.photo];
+      if (p) {
+        const r = cover(p.ar, w - 2 * b, h - 2 * b, it.px, it.py, it.zoom), ex = it.blur ? it.blur * 3 : 0;
+        const f = it.bw || it.blur;
+        if (f) s += `<filter id="${id}f" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">${it.bw ? '<feColorMatrix type="saturate" values="0"/>' : ''}${it.blur ? `<feGaussianBlur stdDeviation="${it.blur}"/>` : ''}</filter>`;
+        s += `<image href="${p.thumb}" x="${b + r.x - ex}" y="${b + r.y - ex}" width="${r.w + 2 * ex}" height="${r.h + 2 * ex}" preserveAspectRatio="none"${f ? ` filter="url(#${id}f)"` : ''}/>`;
+      } else {
+        s += `<rect x="${b}" y="${b}" width="${w - 2 * b}" height="${h - 2 * b}" fill="#d6d6d6"/><text x="${w / 2}" y="${h / 2}" font-size="${Math.min(w, h) * .12}" text-anchor="middle" dominant-baseline="middle" fill="#888" font-family="sans-serif">+ photo</text>`;
+      }
+      if (it.fade) s += `<rect x="${b}" y="${b}" width="${w - 2 * b}" height="${h - 2 * b}" fill="#fff" opacity="${it.fade}"/>`;
+      s += `</g>`;
+    } else if (it.kind === 'text') {
+      const lines = textLines(it), anchor = { left: 'start', center: 'middle', right: 'end' }[it.align], ax = it.align === 'left' ? 0 : it.align === 'center' ? w / 2 : w;
+      if (it.shadow) s += `<filter id="${id}t" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="${it.size * .03}" dy="${it.size * .04}" stdDeviation="${it.size * .05}" flood-opacity=".55"/></filter>`;
+      s += `<rect width="${w}" height="${h}" fill="transparent"/><text font-family="'${it.font}'" font-size="${it.size}" font-weight="${it.weight}" font-style="${it.italic ? 'italic' : 'normal'}"
+        fill="${col(it.color, sp)}" fill-opacity="${it.fillOpacity ?? 1}" letter-spacing="${it.spacing * it.size}" text-anchor="${anchor}"
+        ${it.stroke ? `stroke="${col(it.strokeColor, sp)}" stroke-width="${it.stroke * it.size}" paint-order="stroke" stroke-linejoin="round"` : ''} ${it.shadow ? `filter="url(#${id}t)"` : ''}>`;
+      lines.forEach((l, i) => { s += `<tspan x="${ax}" y="${baseline(it, i)}">${esc(l) || ' '}</tspan>`; });
+      s += `</text>`;
+    } else if (it.kind === 'art') {
+      const a = S.assets.get(it.asset);
+      if (a) {
+        if (it.tint) s += `<filter id="${id}a" color-interpolation-filters="sRGB"><feFlood flood-color="${col(it.tint, sp)}"/><feComposite in2="SourceGraphic" operator="in"/></filter>`;
+        s += `<image href="${a.url}" width="${w}" height="${h}" preserveAspectRatio="none"${it.flip ? ` transform="translate(${w} 0) scale(-1 1)"` : ''}${it.tint ? ` filter="url(#${id}a)"` : ''}/>`;
+      }
+    }
+    return s + '</g>';
+  }
+  const baseline = (it, i) => it.size * (.5 * (it.lh - 1) + .82) + i * it.size * it.lh;
+
+  function svgSpread(sp, W, H) {
+    const pre = sp.sid + '_';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-sid="${sp.sid}">
+      <rect width="${W}" height="${H}" fill="${col(sp.bg, sp)}" data-bg="1"/>
+      ${sp.items.map(it => svgItem(sp, it, pre)).join('')}
+      <line x1="${W / 2}" y1="0" x2="${W / 2}" y2="${H}" stroke="#000" stroke-opacity=".12" stroke-width="${W / 2000}" pointer-events="none"/>
+      <g class="ovl"></g></svg>`;
+  }
+
+  function svgOverlay(it, W, crop) {
+    const hs = W / 160, sw = W / 900;
+    const hd = (x, y, k) => `<rect data-h="${k}" x="${x - hs / 2}" y="${y - hs / 2}" width="${hs}" height="${hs}" fill="#fff" stroke="#e11d2e" stroke-width="${sw}" style="cursor:${k === 'nw' || k === 'se' ? 'nwse' : 'nesw'}-resize"/>`;
+    return `<g transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${it.w / 2} ${it.h / 2})` : ''}">
+      <rect width="${it.w}" height="${it.h}" fill="none" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw * 1.5}" stroke-dasharray="${crop ? sw * 6 : 0}" pointer-events="none"/>
+      ${crop ? '' : hd(0, 0, 'nw') + hd(it.w, 0, 'ne') + hd(it.w, it.h, 'se') + hd(0, it.h, 'sw') +
+        `<line x1="${it.w / 2}" y1="0" x2="${it.w / 2}" y2="${-hs * 2.2}" stroke="#e11d2e" stroke-width="${sw}"/><circle data-h="rot" cx="${it.w / 2}" cy="${-hs * 2.6}" r="${hs * .6}" fill="#e11d2e" style="cursor:grab"/>`}
+      <g data-h="close" style="cursor:pointer" transform="translate(${it.w + hs * 1.3} ${-hs * 1.3})"><title>Remove (close)</title>
+        <circle r="${hs * 1.05}" fill="#111" stroke="#fff" stroke-width="${sw}"/>
+        <path d="M${-hs * .45} ${-hs * .45}L${hs * .45} ${hs * .45}M${hs * .45} ${-hs * .45}L${-hs * .45} ${hs * .45}" stroke="#fff" stroke-width="${sw * 2.2}" stroke-linecap="round"/></g></g>`;
+  }
+
+  /* ---------- canvas (print) ---------- */
+  const imgCache = new Map();
+  function loadImage(url) {
+    if (!imgCache.has(url)) imgCache.set(url, new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; }));
+    return imgCache.get(url);
+  }
+  function canvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+
+  /* res.photo(id) -> full resolution bitmap. k = pixels per inch. */
+  async function drawItem(ctx, sp, it, k, res) {
+    const w = it.w * k, h = it.h * k;
+    ctx.save();
+    ctx.translate(it.x * k, it.y * k);
+    if (it.rot) { ctx.translate(w / 2, h / 2); ctx.rotate(it.rot * Math.PI / 180); ctx.translate(-w / 2, -h / 2); }
+    ctx.globalAlpha = it.opacity ?? 1;
+    if (it.kind === 'block') {
+      ctx.fillStyle = col(it.color, sp); ctx.fill(new Path2D(shapePath(it.shape || 'rect', w, h)));
+    } else if (it.kind === 'photo') {
+      const b = border(it) * k, outer = new Path2D(shapePath(it.shape, w, h));
+      const inner = b ? new Path2D(shapePath(it.shape, w - 2 * b, h - 2 * b, b, b)) : outer;
+      if (it.shadow) {
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 2 * it.shadow * k;
+        ctx.shadowOffsetX = it.shadow * .4 * k; ctx.shadowOffsetY = it.shadow * .6 * k;
+        ctx.fillStyle = b ? col(it.borderColor, sp) : '#000'; ctx.fill(outer); ctx.restore();
+      }
+      if (b) { ctx.fillStyle = col(it.borderColor, sp); ctx.fill(outer); }
+      const iw = w - 2 * b, ih = h - 2 * b;
+      const tmp = canvas(iw, ih), t = tmp.getContext('2d');
+      const p = it.photo != null && S.photos[it.photo];
+      if (p) {
+        const bmp = await res.photo(it.photo), r = cover(p.ar, iw, ih, it.px, it.py, it.zoom), ex = it.blur ? it.blur * 3 * k : 0;
+        t.imageSmoothingQuality = 'high';
+        t.filter = [it.bw ? 'grayscale(1)' : '', it.blur ? `blur(${it.blur * k}px)` : ''].join(' ').trim() || 'none';
+        t.drawImage(bmp, r.x - ex, r.y - ex, r.w + 2 * ex, r.h + 2 * ex);
+        t.filter = 'none';
+      } else { t.fillStyle = '#d6d6d6'; t.fillRect(0, 0, iw, ih); }
+      if (it.fade) { t.fillStyle = `rgba(255,255,255,${it.fade})`; t.fillRect(0, 0, iw, ih); }
+      const mask = it.mask && S.assets.get(it.mask);
+      if (mask) {
+        t.globalCompositeOperation = 'destination-in';
+        t.drawImage(await loadImage(mask.url), 0, 0, iw, ih);
+        ctx.drawImage(tmp, b, b);
+      } else { ctx.save(); ctx.clip(inner); ctx.drawImage(tmp, b, b); ctx.restore(); }
+      tmp.width = tmp.height = 0;
+    } else if (it.kind === 'text') {
+      const lines = textLines(it), size = it.size * k;
+      ctx.font = `${it.italic ? 'italic ' : ''}${it.weight} ${size}px "${it.font}"`;
+      ctx.letterSpacing = (it.spacing * size) + 'px';
+      ctx.textAlign = it.align; ctx.textBaseline = 'alphabetic';
+      const ax = it.align === 'left' ? 0 : it.align === 'center' ? w / 2 : w;
+      if (it.shadow) { ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 2 * it.size * .05 * k; ctx.shadowOffsetX = it.size * .03 * k; ctx.shadowOffsetY = it.size * .04 * k; }
+      lines.forEach((l, i) => {
+        const y = baseline(it, i) * k;
+        if (it.stroke) { ctx.strokeStyle = col(it.strokeColor, sp); ctx.lineWidth = it.stroke * size; ctx.lineJoin = 'round'; ctx.strokeText(l, ax, y); }
+        ctx.save(); ctx.globalAlpha *= it.fillOpacity ?? 1; ctx.fillStyle = col(it.color, sp); if (it.stroke) ctx.shadowColor = 'transparent'; ctx.fillText(l, ax, y); ctx.restore();
+      });
+    } else if (it.kind === 'art') {
+      const a = S.assets.get(it.asset);
+      if (a) {
+        const im = await loadImage(a.url), tmp = canvas(w, h), t = tmp.getContext('2d');
+        t.drawImage(im, 0, 0, w, h);
+        if (it.tint) { t.globalCompositeOperation = 'source-in'; t.fillStyle = col(it.tint, sp); t.fillRect(0, 0, w, h); }
+        if (it.flip) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(tmp, 0, 0);
+        tmp.width = tmp.height = 0;
+      }
+    }
+    ctx.restore();
+  }
+
+  /* pixel box an item covers once rotated (plus room for its shadow) */
+  function itemBounds(it, k, PW, PH) {
+    const pad = ((it.shadow || 0) * 4 + (it.kind === 'text' ? it.size * .3 : 0)) * k;
+    const cx = (it.x + it.w / 2) * k, cy = (it.y + it.h / 2) * k, a = (it.rot || 0) * Math.PI / 180;
+    const hw = (Math.abs(Math.cos(a)) * it.w + Math.abs(Math.sin(a)) * it.h) / 2 * k + pad;
+    const hh = (Math.abs(Math.sin(a)) * it.w + Math.abs(Math.cos(a)) * it.h) / 2 * k + pad;
+    const x0 = Math.max(0, Math.floor(cx - hw)), y0 = Math.max(0, Math.floor(cy - hh));
+    const x1 = Math.min(PW, Math.ceil(cx + hw)), y1 = Math.min(PH, Math.ceil(cy + hh));
+    return x1 - x0 < 1 || y1 - y0 < 1 ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  return { SHAPES, shapePath, cover, svgSpread, svgItem, svgOverlay, drawItem, itemBounds, canvas, col, loadImage };
+})();

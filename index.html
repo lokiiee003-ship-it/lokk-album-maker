@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LOKK Album Maker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css?v=10">
+<link rel="stylesheet" href="app.css?v=10">
+</head>
+<body>
+<header class="top">
+  <h1><b>LOKK</b> Album Maker</h1>
+  <input id="projName" type="text" placeholder="Album name" title="Album name">
+  <button id="projBtn" title="Saved albums">📁 Projects</button>
+  <button id="saveBtn" title="Save now (auto-save kooda ide)">💾 Save</button>
+  <span id="saveState" class="muted"></span>
+  <label>Size <select id="size"></select></label>
+  <span id="customSize" hidden>
+    <input id="cw" type="number" min="4" max="60" step="0.5" value="24"> wide ×
+    <input id="ch" type="number" min="4" max="40" step="0.5" value="12"> high (in)
+  </span>
+  <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+  <button id="redo" title="Redo (Ctrl+Y)">↷ Redo</button>
+  <span id="status" class="muted"></span>
+  <label title="Print quality. Full photo quality = photos shrink aagalla (600 DPI varege)">Quality <select id="dpi">
+    <option value="300">300 DPI</option><option value="400">400 DPI</option><option value="600">600 DPI</option><option value="auto">Full photo quality</option></select></label>
+  <span class="sp"></span>
+  <button id="jpgAll" class="primary">⬇ All sheets JPG</button>
+  <button id="psdAll" class="primary dark">⬇ All sheets PSD</button>
+</header>
+
+<div class="app">
+  <aside class="left">
+    <nav class="tabs">
+      <button data-tab="photos" class="on">Photos</button>
+      <button data-tab="designs">Designs</button>
+      <button data-tab="elements">Elements</button>
+      <button data-tab="text">Text</button>
+      <button data-tab="templates">PSD templates</button>
+    </nav>
+    <div class="tabbody" id="tabbody"></div>
+  </aside>
+
+  <div class="mid">
+    <div class="zoombar"><span class="muted">View</span><button id="vzOut" title="Zoom out">−</button><button id="vzVal" title="Fit width">100%</button><button id="vzIn" title="Zoom in (Ctrl + mouse wheel)">+</button><button id="vzFit">Fit width</button><button id="vzCur" title="Ee sheet screen height-ge">Fit sheet height</button><span class="muted">Ctrl + wheel = zoom · Ctrl + click = many select</span></div>
+    <main id="main"></main>
+    <form id="cmd" autocomplete="off">
+      <div id="cmdOut" class="muted">✍ Message-alli heli: yaava photos, yaava side, yaava style. Udaharane chips click maadi.</div>
+      <div class="cmdrow"><input id="cmdIn" placeholder='e.g. "ee 3 photo left side round" · "4 pic right side box" · "background photo remove"'><button class="primary">Send ➤</button></div>
+      <div class="chips">
+        <button type="button" data-ex="3 photo left side round">3 photo left side round</button>
+        <button type="button" data-ex="4 pic right side box">4 pic right side box</button>
+        <button type="button" data-ex="left side circle">left side circle</button>
+        <button type="button" data-ex="3 photo left side ondu line">3 photo left side ondu line</button>
+        <button type="button" data-ex="right side colour panel">right side colour panel</button>
+        <button type="button" data-ex="background photo remove">background photo remove</button>
+        <button type="button" data-ex="left right swap">left right swap</button>
+        <button type="button" data-ex="hosa sheet">hosa sheet</button>
+      </div>
+    </form>
+  </div>
+
+  <aside class="right" id="props"></aside>
+</div>
+
+<input id="filePhotos" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden>
+<input id="fileReplace" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+<input id="fileElem" type="file" multiple accept="image/png,image/svg+xml,image/webp,.psd" hidden>
+<input id="fileTpl" type="file" multiple accept=".psd" hidden>
+<input id="filePsdSheet" type="file" multiple accept=".psd" hidden>
+<div id="readout" hidden></div>
+<div id="modal" hidden></div>
+<div id="toast"></div>
+
+<script src="lib/ag-psd.js"></script>
+<script src="js/ornaments.js?v=10"></script>
+<script src="js/engine.js?v=10"></script>
+<script src="js/designs.js?v=10"></script>
+<script src="js/render.js?v=10"></script>
+<script src="js/io.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
+</body>
+</html>
