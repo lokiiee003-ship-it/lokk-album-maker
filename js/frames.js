@@ -1,13 +1,13 @@
 /* Frame layouts (folders in the Designs tab). Packs live in frames/*.js, made from the user's own PSDs.
    A frame on a sheet = several items with the same `grp`; they move and resize together. */
 const Frames = (() => {
-  // every "LOKI Templates NN" file goes into one folder
+  // every "LOKK Layouts NN" file goes into one folder
   const packs = (window.FRAME_PACKS || []).reduce((l, p) => {
     const nm = p.name.replace(/\s*\d+$/, ''), o = l.find(x => x.name === nm);
     if (o) { o.frames.push(...p.frames); Object.assign(o.assets, p.assets); } else l.push({ ...p, name: nm });
     return l;
   }, []);
-  let open = localStorage.getItem('lokk-framepack') ?? (packs[0] ? packs[0].id : ''), filter = 0;
+  let filter = 0, open = localStorage.getItem('lokk-layouts') !== '0';
   const slots = f => f.items.filter(i => i.kind === 'photo').length;
 
   function load() {
@@ -20,16 +20,15 @@ const Frames = (() => {
   }
 
   function panel() {
-    const pk = packs.find(p => p.id === open), ns = pk ? [...new Set(pk.frames.map(slots))].sort((a, b) => a - b) : [];
+    const pk = packs[0], ns = pk ? [...new Set(pk.frames.map(slots))].sort((a, b) => a - b) : [];
     if (pk && filter !== 0 && !ns.includes(filter - 1)) filter = 0;
-    return `<h3>📁 My layouts</h3><div class="fbar">${packs.map(p => `<button class="fchip${p.id === open ? ' on' : ''}" data-fpack="${p.id}">📁 ${p.name} (${p.frames.length})</button>`).join('')}</div>` +
-      (pk ? `<p class="hint">Layout click maadi = sheet mele barutte. ✓ maadida photos athava sheet-alli select maadida photo adralli kutkollutte.</p>
+    return (pk ? `<details class="card lays"${open ? ' open' : ''}><summary><b>Layouts</b> <span class="tag">${pk.frames.length}</span></summary><p class="hint">Layout click maadi = sheet mele barutte. ✓ maadida photos athava sheet-alli select maadida photo adralli kutkollutte.</p>
         <div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-ffil="0">Ella</button>${ns.map(n => `<button class="small${filter === n + 1 ? ' on' : ''}" data-ffil="${n + 1}">${n ? n + ' photo' : 'Text / art'}</button>`).join('')}</div>
-        <div class="frames">${pk.frames.filter(f => !filter || slots(f) === filter - 1).map(f => `<button class="frm" data-frame="${f.id}" title="${f.name}"><img src="${f.pv}" alt=""><span>${f.name}</span></button>`).join('')}</div>` : '');
+        <div class="frames">${pk.frames.filter(f => !filter || slots(f) === filter - 1).map(f => `<button class="frm" data-frame="${f.id}" title="${f.name}"><img src="${f.pv}" alt=""><span>${f.name}</span></button>`).join('')}</div></details>` : '');
   }
   function bind(body) {
-    body.querySelectorAll('[data-fpack]').forEach(b => b.onclick = () => { open = open === b.dataset.fpack ? '' : b.dataset.fpack; localStorage.setItem('lokk-framepack', open); renderTab(); });
-    body.querySelectorAll('[data-ffil]').forEach(b => b.onclick = () => { filter = +b.dataset.ffil; renderTab(); });
+    const d = body.querySelector('.lays'); if (!d) return; d.ontoggle = () => { open = d.open; localStorage.setItem('lokk-layouts', open ? '1' : '0'); };
+    body.querySelectorAll('[data-ffil]').forEach(b => b.onclick = () => { filter = +b.dataset.ffil; renderProps(); });
     body.querySelectorAll('[data-frame]').forEach(b => b.onclick = () => add(b.dataset.frame));
   }
 
@@ -91,7 +90,7 @@ const Frames = (() => {
   function resize(sp, it, k) { const ms = of(sp, it), b = box(ms); scale(ms.map(i => ({ i, o: { ...i } })), b.x + b.w / 2, b.y + b.h / 2, k); }
   function props(sp, it) {
     const ms = of(sp, it); if (!ms.length) return '';
-    return `<h3>📁 Layout (${ms.length} parts)</h3><p class="hint">Drag maadidre ella ottige move. Corner eLedre ella ottige size change.</p>
+    return `<h3>Layout (${ms.length} parts)</h3><p class="hint">Drag maadidre ella ottige move. Corner eLedre ella ottige size change.</p>
       <div class="btnrow"><button data-g="small">− Chikkadu</button><button data-g="big">+ Doddadu</button><button data-g="dup">Duplicate</button></div>
       <div class="btnrow"><button data-g="front">Front</button><button data-g="back">Back</button><button data-g="free">Bere bere maadi</button><button data-g="del" class="danger">✕ Remove layout</button></div>`;
   }
@@ -106,5 +105,5 @@ const Frames = (() => {
     drawSheet(sp); renderProps();
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) action(b.dataset.g); });
-  return { packs, load, panel, bind, add, of, box, scale, turn, props, action };
+  return { packs, slots, load, panel, bind, add, of, box, scale, turn, props, action };
 })();

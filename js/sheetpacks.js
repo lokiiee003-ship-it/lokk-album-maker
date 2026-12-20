@@ -80,6 +80,8 @@ const Sheets = (() => {
     });
     return best;
   }
+  /* has one place that is clearly bigger than the others */
+  const clear = new WeakMap(), bigPlace = t => { if (!clear.has(t)) { const p = heroPlace(t.items), o = t.items.filter(i => i.kind === 'photo' && p && i !== p.i).map(i => i.nw * i.nh); clear.set(t, !!p && p.a > 1.35 * Math.max(0, ...o)); } return clear.get(t); };
   const fixOf = sp => sp.fix && sp.fix.id === sp.design ? sp.fix : null;
   /* put a design on a sheet; edit = places joined / split to the photo count, otherwise spare places stay empty */
   function set(sp, t, edit) { sp.design = 'tpl:' + t.id; sp.v = 0; sp.fix = { id: sp.design, adapt: !!edit }; }
@@ -125,7 +127,8 @@ const Sheets = (() => {
       const left = ids.length - at; let best = null;
       for (const n of sizes) {
         if (n > left || (left - n && left - n < sizes[0])) continue;
-        for (const t of tplsFor(n)) { const c = cropCost(t, ids.slice(at, at + n)) + .6 * (used['tpl:' + t.id] || 0) + .02 * Math.abs(n - 6) + (out.length && out[out.length - 1].n === n ? .04 : 0); if (!best || c < best.c) best = { c, n, t }; }
+        const part = ids.slice(at, at + n), h = People.hero(part);
+        for (const t of tplsFor(n)) { const c = cropCost(t, part, h) + (h != null && !bigPlace(t) ? .5 : 0) + .6 * (used['tpl:' + t.id] || 0) + .02 * Math.abs(n - 6) + (out.length && out[out.length - 1].n === n ? .04 : 0); if (!best || c < best.c) best = { c, n, t }; }
       }
       const n = best ? best.n : left > 9 ? 6 : left, d = best ? 'tpl:' + best.t.id : undefined;
       if (d) used[d] = (used[d] || 0) + 1;
@@ -135,14 +138,14 @@ const Sheets = (() => {
   }
   /* design for a sheet made by the tool: from the album sheets (edited to the photo count when needed) */
   function auto(sp, ids, idx) {
-    const m = S.useTpl ? cands(ids).find(c => !c.drop) : null;
+    const h = heroFor(sp, ids), m = S.useTpl ? (h != null && ids.length > 1 && cands(ids, { hero: h }).find(c => !c.drop)) || cands(ids).find(c => !c.drop) : null;
     if (m) set(sp, m.t, m.adapt); else { sp.design = pickDesign(ids.length, Math.max(0, idx)); sp.v = 0; }
   }
 
   /* ---------- previews with your own photos ---------- */
   const cache = new Map();
   function preview(t, ids, hero) {
-    const key = [t.id, ids.join(), hero, S.size.W, S.size.H, Project.id].join('|'); if (cache.has(key)) return cache.get(key);
+    const key = [t.id, ids.join(), hero, S.size.W, S.size.H, Project.id, People.ver, S.peopleOn].join('|'); if (cache.has(key)) return cache.get(key);
     const sp = { sid: 'pv_' + t.id, ids: [...ids], design: '', v: 0, accent: '#888888', bg: '#ffffff', items: [], hero }; set(sp, t, tplSlots(t) < ids.length); build(sp, 0);
     const s = Render.svgSpread(sp, S.size.W, S.size.H); if (cache.size > 300) cache.clear(); cache.set(key, s); return s;
   }
@@ -165,8 +168,8 @@ const Sheets = (() => {
     if (filter && !ns.includes(filter)) filter = 0;
     const sp = curSp();
     const head = V.pick ? `<div class="picked"><b>✓ ${V.ids.length} photos</b> — keLage ella sheets-allu ive photos ide. Bekaada sheet click maadi.<div class="istrip">${V.ids.map(id => `<img src="${S.photos[id].thumb}" alt="">`).join('')}</div></div>` : '';
-    return head + `<h3>📖 My album sheets</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
-      <div class="fbar">${names.length > 1 ? `<button class="fchip${open === '*' ? ' on' : ''}" data-spack="*">Ella (${L.length})</button>` : ''}${names.map(([id, nm]) => `<button class="fchip${id === open || (open === '*' && names.length === 1) ? ' on' : ''}" data-spack="${id}">📁 ${nm} (${L.filter(t => t.pack === id).length})</button>`).join('')}<button class="fchip" id="addPack" title="Design pack file (.js) add maadi">+ Pack file</button></div>` +
+    return head + `<h3>My album sheets</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
+      <div class="fbar">${names.length > 1 ? `<button class="fchip${open === '*' ? ' on' : ''}" data-spack="*">Ella (${L.length})</button>` : ''}${names.map(([id, nm]) => `<button class="fchip${id === open || (open === '*' && names.length === 1) ? ' on' : ''}" data-spack="${id}">${nm} (${L.filter(t => t.pack === id).length})</button>`).join('')}<button class="fchip" id="addPack" title="Design pack file (.js) add maadi">+ Pack file</button></div>` +
       (cur.length ? `<p class="hint">${V.pick ? 'Click = ee photos jothe hosa sheet. Jaasti jaaga iro sheet-alli ulidaddu khaali irutte, aamele photo add maadbahudu.' : 'Click = ee sheet-ge aa design. Photos ✓ maadidre avu ella designs-allu kaaNutte.'}${base.length > cur.length ? ` <span class="muted">(${base.length - cur.length} sheets ee size / photo sankhye-ge sari aagalla)</span>` : ''}</p>
         <div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-sfil="0">Ella</button>${ns.map(n => `<button class="small${filter === n ? ' on' : ''}" data-sfil="${n}">${n} photo</button>`).join('')}</div>
         <div class="frames shs">${cur.filter(t => !filter || tplSlots(t) === filter).map(t => `<button class="frm${sp && sp.design === 'tpl:' + t.id ? ' on' : ''}" data-sheetd="${t.id}">${V.ids.length ? `<span class="ipv" data-pv="${t.id}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span>` : `<img loading="lazy" src="${t.preview}" alt="">`}<span>${t.name} · ${note(t, V.ids.length)}</span></button>`).join('')}</div>` : '');
@@ -194,5 +197,5 @@ const Sheets = (() => {
     const e = n - freeIds(sp).length;
     toast(`"${t.name}" ready` + (e > 0 ? ` · ${e} jaaga khaali: innu photo beku andre Photos tab-alli click maadi` : '') + (picked.length ? ' · Eega elements haaki' : ''), 6000, true);
   }
-  return { load, importFile, fits, ranked, group, auto, adapt, heroPlace, fixOf, set, cands, every, note, lazy, panel, bind, setAuto };
+  return { load, importFile, fits, ranked, group, auto, adapt, heroPlace, fixOf, set, cands, every, note, lazy, shown, panel, bind, setAuto };
 })();

@@ -7,7 +7,8 @@ const SIZES = {
 const S = { photos: [], spreads: [], assets: new Map(), templates: [], size: { key: '12x36', W: 36, H: 12 },
   per: 'auto', sort: 'added', colorMode: 'auto', theme: '#9b7bd1', cur: null, sel: null, crop: false, tab: 'photos',
   exportDpi: '300', swap: null, pick: new Set(), pside: 'R', pstyle: 'box', multi: [], view: 1, folders: [], fview: '',
-  upMode: localStorage.getItem('lokk-upmode') || 'auto', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') !== '0' };
+  upMode: localStorage.getItem('lokk-upmode') || 'auto', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') !== '0',
+  dview: localStorage.getItem('lokk-dview') || 'sheets', people: [], peopleOn: true, lang: localStorage.getItem('lokk-lang') === 'en' ? 'en' : 'kn' };
 const $ = s => document.querySelector(s);
 const main = $('#main');
 
@@ -50,7 +51,7 @@ function moveToFolder(ids, f) {
   S.pick.clear(); if (sp) { S.cur = sp.sid; S.sel = null; }
   Project.dirty(); renderAll();
   if (sp) setTimeout(() => { const el = main.querySelector(`.sheet[data-sid="${sp.sid}"]`); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 50);
-  toast(f ? `${ids.length} photos 📁 ${f} folder-ge hodvu — adara sheet bere ide` : `${ids.length} photos album-ge vaapas bandvu`, 4500);
+  toast(f ? `${ids.length} photos ${f} folder-ge hodvu — adara sheet bere ide` : `${ids.length} photos album-ge vaapas bandvu`, 4500);
 }
 function newFolder() {
   let n = 1; while (S.folders.includes('Selected' + (n > 1 ? ' ' + n : ''))) n++;
@@ -80,7 +81,7 @@ function snap(force) {
   if (hist.undo.length > 60) hist.undo.shift();
   hist.redo = [];
 }
-const histState = () => JSON.stringify({ sp: S.spreads, rm: S.photos.filter(p => p && p.removed).map(p => p.id), fd: S.photos.map(p => (p && p.folder) || ''), fl: S.folders });
+const histState = () => JSON.stringify({ sp: S.spreads, rm: S.photos.filter(p => p && p.removed).map(p => p.id), fd: S.photos.map(p => (p && p.folder) || ''), fl: S.folders, sz: S.size });
 function undoRedo(from, to) {
   if (!from.length) return;
   to.push(histState());
@@ -88,7 +89,8 @@ function undoRedo(from, to) {
   S.spreads = st.sp;
   S.photos.forEach(p => { if (p && p.file) p.removed = st.rm.includes(p.id); });
   if (st.fd) { S.photos.forEach((p, i) => { if (p) p.folder = st.fd[i] || undefined; }); S.folders = st.fl; }
-  S.sel = null; S.crop = false; hist.last = 0;
+  if (st.sz) { S.size = st.sz; $('#size').value = S.size.key; $('#customSize').hidden = S.size.key !== 'custom'; }
+  S.sel = null; S.multi = []; S.crop = false; hist.last = 0;
   Project.dirty();
   renderAll();
 }
@@ -112,7 +114,7 @@ const Project = (() => {
       }
       await DB.put('projects', { id, name, updated: Date.now(), size: S.size, per: S.per, sort: S.sort, colorMode: S.colorMode, theme: S.theme,
         exportDpi: S.exportDpi, spreads: S.spreads, uid: UID,
-        photos: S.photos.map(p => p && !p.removed ? { id: p.id, name: p.name, lm: p.lm, w: p.w, h: p.h, ar: p.ar, hist: p.hist, folder: p.folder } : null), folders: S.folders });
+        photos: S.photos.map(p => p && !p.removed ? { id: p.id, name: p.name, lm: p.lm, w: p.w, h: p.h, ar: p.ar, hist: p.hist, folder: p.folder, star: p.star, faces: p.faces } : null), folders: S.folders, people: S.people, peopleOn: S.peopleOn });
       localStorage.setItem('lokk-last-project', id);
       label('Saved ✓ ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
     } catch (e) { console.error(e); label('Save failed: ' + e.message); }
@@ -130,7 +132,7 @@ const Project = (() => {
       return { ...m, file: r.file, thumbBlob: r.thumb, thumb: URL.createObjectURL(r.thumb), saved: true };
     });
     Object.assign(S, { size: pr.size, per: pr.per, sort: pr.sort, colorMode: pr.colorMode, theme: pr.theme, exportDpi: pr.exportDpi || '300',
-      spreads: pr.spreads, sel: null, crop: false, swap: null, folders: pr.folders || [], fview: '' });
+      spreads: pr.spreads, sel: null, crop: false, swap: null, folders: pr.folders || [], fview: '', people: pr.people || [], peopleOn: pr.peopleOn !== false, pick: new Set() }); People.touch();
     S.spreads.forEach(sp => sp.items.forEach(it => { if (it.photo != null && (!S.photos[it.photo] || S.photos[it.photo].removed)) it.photo = null; }));
     S.cur = S.spreads[0] ? S.spreads[0].sid : null;
     UID = Math.max(UID, pr.uid || 1);
@@ -145,7 +147,7 @@ const Project = (() => {
   }
   function reset() {
     S.photos.forEach(p => p && p.thumb && URL.revokeObjectURL(p.thumb));
-    Object.assign(S, { photos: [], spreads: [], cur: null, sel: null, crop: false, swap: null, folders: [], fview: '' });
+    Object.assign(S, { photos: [], spreads: [], cur: null, sel: null, crop: false, swap: null, folders: [], fview: '', people: [], peopleOn: true, pick: new Set() });
     id = null; name = ''; hist.undo = []; hist.redo = [];
     $('#projName').value = ''; label('');
     renderAll();
@@ -178,6 +180,7 @@ async function addFiles(list, opts = {}) {
     } catch (e) { skipped.push(f.name); }
   }
   if (skipped.length) toast(`${skipped.length} photo open aaglilla: ${skipped.slice(0, 3).join(', ')}`, 5000);
+  if (added.length && S.people.length && People.active()) { try { await People.scan(added); } catch (e) { console.error(e); } }   // so the sheets know who is in them
   const manual = S.upMode === 'manual' && !opts.noSheets && !opts.folder;
   if (manual && added.length) toast(`${added.length} photos library-ge bandvu. Bekaada photos ✓ maadi → "⤓ Import" ottiri`, 6000);
   if (manual) { /* library only: you choose which photos go together */ }
@@ -209,12 +212,14 @@ function newSheet(ids, idx, design) {
 /* photos of the sheet that are not inside a layout added by hand */
 function freeIds(sp) { const f = new Set(sp.items.filter(i => i.user && i.kind === 'photo').map(i => i.photo)); return sp.ids.filter(id => !f.has(id)); }
 /* photo count changed: an album-sheet design with other places is swapped for a matching one */
+/* the photo that gets the big place: the one you highlighted, else a photo of the chosen people */
+const heroFor = (sp, ids) => sp.hero != null && ids.includes(sp.hero) ? sp.hero : People.hero(ids);
 function refit(sp, i = S.spreads.indexOf(sp)) {
   if (!sp.design.startsWith('tpl:')) return;
   const t = S.templates.find(t => 'tpl:' + t.id === sp.design), ids = freeIds(sp);
   if (!ids.length || (t && tplSlots(t) === ids.length)) return;
   const fx = t && Sheets.fixOf(sp);
-  if (fx && (tplSlots(t) > ids.length || Sheets.adapt(t, ids.length, sp.hero != null))) { if (tplSlots(t) < ids.length) fx.adapt = true; return; }   // you chose this design: keep it
+  if (fx && (tplSlots(t) > ids.length || Sheets.adapt(t, ids.length, heroFor(sp, ids) != null))) { if (tplSlots(t) < ids.length) fx.adapt = true; return; }   // you chose this design: keep it
   Sheets.auto(sp, ids, i);
 }
 /* Layout ▶ / ◀ : on an album-sheet design go through all that match, then the ready-made designs */
@@ -230,15 +235,22 @@ function build(sp, idx = S.spreads.indexOf(sp)) {
   if (sp.design.startsWith('tpl:')) {
     const t = S.templates.find(t => 'tpl:' + t.id === sp.design);
     const n = freeIds(sp).length, fx = t && Sheets.fixOf(sp);
-    if (t && (tplSlots(t) >= n || (fx && Sheets.adapt(t, n, sp.hero != null)))) return applyTemplate(sp, t);
+    if (t && (tplSlots(t) >= n || (fx && Sheets.adapt(t, n, heroFor(sp, freeIds(sp)) != null)))) return applyTemplate(sp, t);
     Sheets.auto(sp, freeIds(sp), idx);   // more photos than places: another design
     if (sp.design.startsWith('tpl:')) return build(sp, idx);
   }
   if (sp.design === 'pages') return buildPages(sp);
+  if (!sp.ids.length && DESIGNS[sp.design].basic) {   // no photos yet: empty places to fill
+    const out = DESIGNS[sp.design].build({ list: Array.from({ length: DESIGNS[sp.design].basic }, () => ({ id: null, ar: 1.2 })), W, H, v: sp.v, idx: 0 });
+    sp.bg = out.bg; sp.items = [...out.items, ...sp.items.filter(i => i.user)]; return;
+  }
   if (!sp.ids.length && sp.design !== 'blank') { sp.items = sp.items.filter(i => i.kind !== 'photo'); return; }
   const inFrames = new Set(sp.items.filter(i => i.user && i.kind === 'photo').map(i => i.photo)), free = sp.ids.filter(id => !inFrames.has(id));
   if (!free.length && sp.design !== 'blank') { sp.items = sp.items.filter(i => i.user); return; }
   const out = DESIGNS[sp.design].build({ list: free.map(id => ({ id, ar: S.photos[id].ar })), W, H, v: sp.v, idx: Math.max(0, idx) });
+  const ph = out.items.filter(i => i.kind === 'photo'), h = heroFor(sp, free), big = ph.filter(i => !i.blur && !i.fade).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  if (h != null && big && big.photo !== h) { const o = big.photo; ph.forEach(i => { i.photo = i.photo === o ? h : i.photo === h ? o : i.photo; }); }   // the highlighted photo gets the biggest place
+  ph.forEach(i => People.crop(i));
   sp.bg = out.bg; sp.items = [...out.items, ...sp.items.filter(i => i.user)];   // text / elements you added stay
 }
 /* ---------- page mode: left page and right page designed separately ---------- */
@@ -342,7 +354,7 @@ function photosFor(sp, side, n) {
 function applyTemplate(sp, t) {
   const { W, H } = S.size; let k = 0;
   const left = freeIds(sp), mine = sp.items.filter(i => i.user);   // text / elements / layouts you added stay
-  const fx = Sheets.fixOf(sp), n = left.length, ed = n && (fx && fx.adapt ? tplSlots(t) !== n : tplSlots(t) < n) ? Sheets.adapt(t, n, sp.hero != null) : null;
+  const hero = heroFor(sp, left), fx = Sheets.fixOf(sp), n = left.length, ed = n && (fx && fx.adapt ? tplSlots(t) !== n : tplSlots(t) < n) ? Sheets.adapt(t, n, hero != null) : null;
   sp.bg = t.bg || '#ffffff';
   sp.items = (ed || t).items.map(ti => {
     const box = { x: ti.nx * W, y: ti.ny * H, w: ti.nw * W, h: ti.nh * H };
@@ -353,9 +365,9 @@ function applyTemplate(sp, t) {
   });
   // each photo goes to the slot whose shape fits it best (portrait → tall slot), biggest slots first
   const slots = sp.items.filter(i => i.kind === 'photo').sort((a, b) => b.w * b.h - a.w * a.h);
-  if (left.includes(sp.hero)) {   // highlighted photo: the biggest clear place
+  if (hero != null && slots.length) {   // highlighted photo: the biggest clear place
     const src = (ed || t).items, hp = Sheets.heroPlace(src), at = hp ? slots.find(s => s.slot === src.filter(i => i.kind === 'photo').indexOf(hp.i)) : slots[0];
-    at.photo = left.splice(left.indexOf(sp.hero), 1)[0]; slots.splice(slots.indexOf(at), 1);
+    at.photo = left.splice(left.indexOf(hero), 1)[0]; slots.splice(slots.indexOf(at), 1);
   }
   for (const sl of slots) {
     if (!left.length) break;
@@ -363,7 +375,7 @@ function applyTemplate(sp, t) {
     left.forEach((id, j) => { const d = Math.abs(Math.log((sl.w / sl.h) / S.photos[id].ar)); if (d < bd - 1e-9) { bd = d; best = j; } });
     sl.photo = left.splice(best, 1)[0];
   }
-  sp.items.forEach(i => delete i.slot); sp.items.push(...mine);
+  sp.items.forEach(i => { delete i.slot; if (i.photo != null) People.crop(i); }); sp.items.push(...mine);
 }
 const tplSlots = t => t.items.filter(i => i.kind === 'photo').length;
 const tplsFor = n => S.templates.filter(t => tplSlots(t) === n && Sheets.fits(t));
@@ -404,17 +416,17 @@ function sheetEl(sp, i) {
   const sec = document.createElement('section');
   sec.className = 'sheet' + (sp.sid === S.cur ? ' cur' : ''); sec.dataset.sid = sp.sid;
   const opts = Object.entries(DESIGNS).map(([k, d]) => `<option value="${k}"${sp.design === k ? ' selected' : ''}>${d.name}</option>`).join('') +
-    S.templates.filter(t => sp.design === 'tpl:' + t.id || !t.pack || (tplSlots(t) === sp.ids.length && Sheets.fits(t))).map(t => `<option value="tpl:${t.id}"${sp.design === 'tpl:' + t.id ? ' selected' : ''}>${t.pack ? '📖' : 'PSD:'} ${t.name}</option>`).join('') +
+    S.templates.filter(t => sp.design === 'tpl:' + t.id || !t.pack || (tplSlots(t) === sp.ids.length && Sheets.fits(t))).map(t => `<option value="tpl:${t.id}"${sp.design === 'tpl:' + t.id ? ' selected' : ''}>${t.pack ? '' : 'PSD: '}${t.name}</option>`).join('') +
     (sp.design === 'pages' ? '<option value="pages" selected>Left / Right pages</option>' : '');
-  sec.innerHTML = `<div class="bar"><b>Sheet ${i + 1}</b>${sp.folder ? `<span class="ftag">📁 ${sp.folder}</span>` : ''}<span class="muted">${sp.ids.length} photos</span>
+  sec.innerHTML = `<div class="bar"><b>Sheet ${i + 1}</b>${sp.folder ? `<span class="ftag">${sp.folder}</span>` : ''}<span class="muted">${sp.ids.length} photos</span>
     <select data-a="design" title="Design">${opts}</select>
-    <button data-a="prev" title="Previous layout">◀</button><button data-a="next" title="Next layout">Layout ▶</button>${S.templates.length ? '<button data-a="tplnext" title="Nimma album sheet designs-alli mundina design">📖 Sheet ▶</button>' : ''}
+    <button data-a="prev" title="Previous layout">◀</button><button data-a="next" title="Next layout">Layout ▶</button>${S.templates.length ? '<button data-a="tplnext" title="Nimma album sheet designs-alli mundina design">Sheet ▶</button>' : ''}
     <input type="color" data-a="accent" value="${sp.accent}" title="Sheet colour (photos-inda auto)">
     <button data-a="minus" title="Last photo next sheet-ge">− photo</button><button data-a="plus" title="Next sheet-inda ondu photo">+ photo</button>
     <button data-a="fit" title="Photo exchange aada mele, ee sheet-na eega iro photos-ge match aago haage layout maadutte">⟳ Fit to photos</button>
     <span class="sp"></span>
     <button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button>
-    <button data-a="dup">Duplicate</button><button data-a="new">+ New sheet</button><button data-a="del" title="Delete sheet">🗑</button>
+    <button data-a="dup">Duplicate</button><button data-a="new">+ New sheet</button><button data-a="del" title="Delete sheet">✕</button>
     <button data-a="jpg">JPG</button><button data-a="psd">PSD</button></div>
     <div class="paper"></div>`;
   sec.querySelector('.paper').innerHTML = Render.svgSpread(sp, S.size.W, S.size.H);
@@ -497,24 +509,24 @@ function renderTabInner() {
   if (S.tab === 'photos') {
     if (S.fview && !S.folders.includes(S.fview)) S.fview = '';
     const F = S.fview, live = F ? folderPhotos(F) : albumPhotos(), un = live.filter(p => !used.has(p.id)).length;
-    const fbar = `<div class="fbar"><button class="fchip${F ? '' : ' on'}" data-fview="">🖼 Album (${albumPhotos().length})</button>${S.folders.map(f => `<button class="fchip${F === f ? ' on' : ''}" data-fview="${f}" data-fdrop="${f}">📁 ${f} (${folderPhotos(f).length})</button>`).join('')}<button class="fchip" id="fNew" title="Selected photos-ge hosa folder">+ Folder</button></div>
-      ${S.pick.size ? `<div class="btnrow"><b class="pickinfo">✓ ${S.pick.size}</b>${S.folders.filter(f => f !== F).map(f => `<button class="small" data-fmove="${f}">→ 📁 ${f}</button>`).join('')}<button class="small" data-fmove="*new">→ 📁 New folder</button>${F ? '<button class="small" data-fmove="">→ 🖼 Album</button>' : ''}</div>` : ''}
-      ${F ? `<div class="fhead"><b>📁 ${F}</b> <span class="muted">— ee photos bere sheet-alli, album jothe mix aagalla</span>
+    const fbar = `<div class="fbar"><button class="fchip${F ? '' : ' on'}" data-fview="">Album (${albumPhotos().length})</button>${S.folders.map(f => `<button class="fchip${F === f ? ' on' : ''}" data-fview="${f}" data-fdrop="${f}">${f} (${folderPhotos(f).length})</button>`).join('')}<button class="fchip" id="fNew" title="Selected photos-ge hosa folder">+ Folder</button></div>
+      ${S.pick.size ? `<div class="btnrow"><b class="pickinfo">✓ ${S.pick.size}</b>${S.folders.filter(f => f !== F).map(f => `<button class="small" data-fmove="${f}">→ ${f}</button>`).join('')}<button class="small" data-fmove="*new">→ New folder</button>${F ? '<button class="small" data-fmove="">→ Album</button>' : ''}</div>` : ''}
+      ${F ? `<div class="fhead"><b>${F}</b> <span class="muted">— ee photos bere sheet-alli, album jothe mix aagalla</span>
         <div class="btnrow"><button id="fSheet">Show its sheet</button><button id="fRen">Rename</button><button id="fDel" class="danger">Folder tegi (photos album-ge)</button></div></div>` : ''}`;
-    const mode = `<div class="upmode"><span class="muted">Upload aadaga:</span><div class="seg"><button class="small${S.upMode === 'auto' ? ' on' : ''}" data-upmode="auto" title="Upload aada takshana sheets thanaagi">⚡ Auto sheets</button><button class="small${S.upMode === 'manual' ? ' on' : ''}" data-upmode="manual" title="Photos library-ge maatra; neeve select maadi Import">✋ Manual</button></div></div>
-      ${S.pick.size ? `<button class="primary big" id="doImport">⤓ Import ✓ ${S.pick.size} photos → layout nodi</button>` : S.upMode === 'manual' ? '<p class="hint">✋ Manual: photos-na ✓ (athava Ctrl + click) maadi, aamele <b>⤓ Import</b> button barutte.</p>' : ''}`;
+    const mode = `<div class="upmode"><span class="muted">Upload aadaga:</span><div class="seg"><button class="small${S.upMode === 'auto' ? ' on' : ''}" data-upmode="auto" title="Upload aada takshana sheets thanaagi">Auto sheets</button><button class="small${S.upMode === 'manual' ? ' on' : ''}" data-upmode="manual" title="Photos library-ge maatra; neeve select maadi Import">Manual</button></div></div>
+      ${S.pick.size ? `<button class="primary big" id="doImport">⤓ Import ✓ ${S.pick.size} photos → layout nodi</button>` : S.upMode === 'manual' ? '<p class="hint">Manual: photos-na ✓ (athava Ctrl + click) maadi, aamele <b>⤓ Import</b> button barutte.</p>' : ''}`;
     const nAlb = albumPhotos().length, nN = +S.nSheets || 0;
-    const sheetsN = F ? '' : `<div class="nsheets"><div class="btnrow"><label>📚 Ella ${nAlb} photos →</label><input type="number" id="nSheets" min="1" max="${Math.max(1, nAlb)}" value="${nN || ''}" placeholder="eg 15"><label>sheets</label><button class="primary" id="mkN">Design maadi ▶</button></div>
+    const sheetsN = F ? '' : `<div class="nsheets"><div class="btnrow"><label>Ella ${nAlb} photos →</label><input type="number" id="nSheets" min="1" max="${Math.max(1, nAlb)}" value="${nN || ''}" placeholder="eg 15"><label>sheets</label><button class="primary" id="mkN">Design maadi ▶</button></div>
       <div class="hint" id="nHint">${nN && nAlb ? `≈ ${Math.floor(nAlb / Math.min(nN, nAlb))}${nAlb % Math.min(nN, nAlb) ? '–' + Math.ceil(nAlb / Math.min(nN, nAlb)) : ''} photos prati sheet-alli` : 'Yeshtu sheets beku anta haaki — ella photos aa sheets-alli design aagi baruttave'}</div></div>`;
-    body.innerHTML = fbar + mode + sheetsN + `<div class="btnrow"><button class="primary" id="up">+ Upload photos${F ? ` to 📁 ${F}` : ''}</button>
+    body.innerHTML = fbar + mode + People.panel() + sheetsN + `<div class="btnrow"><button class="primary" id="up">+ Upload photos${F ? ` to ${F}` : ''}</button>
       ${un ? `<button id="mkUnused">Sheets from unused (${un})</button>` : ''}<button id="remake">↻ Re-make album</button></div>
-      <div class="btnrow"><button id="delSheets" class="danger">🗑 Delete all sheets</button><button id="clearLib" class="danger">🗑 Remove all photos</button></div>
+      <div class="btnrow"><button id="delSheets" class="danger">Delete all sheets</button><button id="clearLib" class="danger">Remove all photos</button></div>
       <div class="btnrow"><label>Photos / sheet <select id="per">${['auto', 1, 2, 3, 4, 5, 6, 7, 8, 9].map(v => `<option${String(v) === String(S.per) ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label>Order <select id="sort"><option value="added">As added</option><option value="name">Name</option><option value="date">Date</option></select></label></div>
       ${S.pick.size ? `<div class="btnrow"><span class="pickinfo">✓ ${S.pick.size} photos select aagive → right panel "Place on…" athava message</span><button id="pickClear" class="small">Clear ✓</button></div>` : ''}
       <p class="hint"><b>✓</b> = page creation-ge photos select maadi. Sheet-alli photo select maadi, illi photo click maadidre <b>replace</b> aagutte. Select illade click maadidre current sheet-ge <b>add</b> aagutte. Drag maadi sheet mele haakabahudu. Yellow = innu use aagilla.</p>
-      <div class="thumbs">${live.map(p => `<div class="thumb${used.has(p.id) ? '' : ' unused'}" draggable="true" data-photo="${p.id}" title="${p.name} (${p.w}×${p.h})" style="background-image:url(${p.thumb})">${used.has(p.id) ? `<span class="n">${used.get(p.id)}</span>` : ''}<button class="x" data-delphoto="${p.id}" title="Remove this photo">×</button><button class="pk${S.pick.has(p.id) ? ' on' : ''}" data-pick="${p.id}" title="Select for page creation">✓</button></div>`).join('')}</div>`;
-    $('#sort').value = S.sort;
+      <div class="thumbs">${live.map(p => `<div class="thumb${used.has(p.id) ? '' : ' unused'}" draggable="true" data-photo="${p.id}" title="${p.name} (${p.w}×${p.h})" style="background-image:url(${p.thumb})">${used.has(p.id) ? `<span class="n">${used.get(p.id)}</span>` : ''}<button class="x" data-delphoto="${p.id}" title="Remove this photo">×</button><button class="st${p.star ? ' on' : ''}" data-star="${p.id}" title="${L('Star = ella sheets-alli dodda jaaga', 'Star = big place on its sheet')}">★</button><span class="no">${Act.numOf(p.id)}</span><button class="pk${S.pick.has(p.id) ? ' on' : ''}" data-pick="${p.id}" title="Select for page creation">✓</button></div>`).join('')}</div>`;
+    $('#sort').value = S.sort; People.bind(body);
     $('#up').onclick = () => $('#filePhotos').click();
     body.querySelectorAll('[data-upmode]').forEach(b => b.onclick = () => { S.upMode = b.dataset.upmode; localStorage.setItem('lokk-upmode', S.upMode); renderTab(); toast(S.upMode === 'manual' ? 'Manual: upload aada photos sheets-ge thanaagi hogalla' : 'Auto: upload aada takshana sheets ready aagutte'); });
     if ($('#doImport')) $('#doImport').onclick = () => openImport([...S.pick]);
@@ -523,7 +535,7 @@ function renderTabInner() {
       $('#nSheets').onkeydown = e => { if (e.key === 'Enter') $('#mkN').click(); };
       $('#mkN').onclick = () => { const n = +$('#nSheets').value; if (!(n > 0)) { $('#nSheets').focus(); return toast('Sheets sankhye haaki (udaharane 15)'); } S.nSheets = n; localStorage.setItem('lokk-nsheets', n); makeAlbumN(n); };
     }
-    $('#fNew').onclick = () => { const f = newFolder(); if (S.pick.size) moveToFolder([...S.pick], f); else { renderTab(); toast(`📁 ${f} maadide — photos ✓ maadi "→ 📁 ${f}" ottiri, athava illi upload maadi`, 5000); } };
+    $('#fNew').onclick = () => { const f = newFolder(); if (S.pick.size) moveToFolder([...S.pick], f); else { renderTab(); toast(`${f} maadide — photos ✓ maadi "→ ${f}" ottiri, athava illi upload maadi`, 5000); } };
     body.querySelectorAll('[data-fview]').forEach(b => b.onclick = () => { S.fview = b.dataset.fview; renderTab(); });
     body.querySelectorAll('[data-fmove]').forEach(b => b.onclick = () => { const f = b.dataset.fmove === '*new' ? newFolder() : b.dataset.fmove; moveToFolder([...S.pick], f); });
     body.querySelectorAll('[data-fdrop]').forEach(b => {
@@ -557,8 +569,8 @@ function renderTabInner() {
   } else if (S.tab === 'designs') {
     const sp = curSp();
     const sws = sp ? Color.swatches(sp.ids.map(id => S.photos[id].hist), 6) : [];
-    body.innerHTML = Sheets.panel() + Frames.panel() + `<h3>Sheet design</h3><p class="hint">Click = current sheet-ge apply. Same design-alli bere layout beku andre sheet mele "Layout ▶".</p>
-      <div class="designs">${Object.entries(DESIGNS).map(([k, d]) => `<button data-design="${k}" class="${sp && sp.design === k ? 'on' : ''}">${d.name}</button>`).join('')}</div>
+    const dv = S.dview === 'basic' ? 'basic' : 'sheets';
+    body.innerHTML = `<div class="seg dsw"><button data-dview="sheets" class="${dv === 'sheets' ? 'on' : ''}">Album sheets</button><button data-dview="basic" class="${dv === 'basic' ? 'on' : ''}">Basic designs</button></div>` + (dv === 'basic' ? Basic.panel() : Sheets.panel()) + `
       <div class="btnrow"><button id="mixAll">Mix designs on all sheets</button><button id="allSame">This design on all sheets</button></div>
       <h3>Colour</h3>
       <label><input type="radio" name="cm" value="auto"${S.colorMode === 'auto' ? ' checked' : ''}> Auto — prati sheet-ge adara photos-inda colour</label><br>
@@ -566,8 +578,8 @@ function renderTabInner() {
       <div class="btnrow"><input type="color" id="theme" value="${S.theme}"><button id="applyCol">Apply colour to all sheets</button></div>
       <div class="swatches">${['#9b7bd1', '#7d8f69', '#5f8a83', '#8a8d93', '#b08a96', '#c8a46b', '#7b2d3b', '#2f3e46', '#d98e6b', '#4a6fa5'].map(c => `<span class="sw" data-theme="${c}" style="background:${c}"></span>`).join('')}</div>
       ${sws.length ? `<h3>This sheet's photo colours</h3><div class="swatches">${sws.map(c => `<span class="sw" data-sheetcol="${c}" style="background:${c}" title="${c}"></span>`).join('')}</div>` : ''}`;
-    Sheets.bind(body); Frames.bind(body);
-    body.querySelectorAll('[data-design]').forEach(b => b.onclick = () => { const sp = curSp(); if (!sp) return; snap(true); sp.design = b.dataset.design; sp.v = 0; build(sp); S.sel = null; drawSheet(sp); renderAll(); });
+    (dv === 'basic' ? Basic : Sheets).bind(body);
+    body.querySelectorAll('[data-dview]').forEach(b => b.onclick = () => { S.dview = b.dataset.dview; localStorage.setItem('lokk-dview', S.dview); renderTab(); });
     $('#mixAll').onclick = () => { snap(true); S.spreads.forEach(sp => { sp.design = 'blank'; }); S.spreads.forEach((sp, i) => Sheets.auto(sp, freeIds(sp), i)); rebuildAll(); renderAll(); };
     $('#allSame').onclick = () => { const sp = curSp(); if (!sp) return; snap(true); S.spreads.forEach(s => { s.design = sp.design; s.v = 0; s.fix = { id: sp.design, adapt: true }; }); rebuildAll(); renderAll(); };
     body.querySelectorAll('[name=cm]').forEach(r => r.onchange = () => { S.colorMode = r.value; });
@@ -636,7 +648,7 @@ function addPhotoFree(pid, at) {
 const emptyPlaces = sp => sp.items.filter(i => i.kind === 'photo' && i.photo == null).length;
 function replacePhoto(sp, it, pid) {
   snap(true);
-  const old = it.photo; it.photo = pid; it.px = .5; it.py = .4; it.zoom = 1;
+  const old = it.photo; it.photo = pid; it.px = .5; it.py = .4; it.zoom = 1; People.crop(it);
   const k = sp.ids.indexOf(old);
   if (k >= 0 && !sp.items.some(i => i !== it && i.photo === old)) sp.ids[k] = pid;
   syncIds(sp); redrawItem(sp, it); renderTab(); renderProps(); status();
@@ -685,7 +697,7 @@ function swapPhotos(a, b) {
   snap(true);
   const pa = a.it.photo, pb = b.it.photo;
   a.it.photo = pb; b.it.photo = pa;
-  for (const it of [a.it, b.it]) { it.px = .5; it.py = .4; it.zoom = 1; }
+  for (const it of [a.it, b.it]) { it.px = .5; it.py = .4; it.zoom = 1; if (it.photo != null) People.crop(it); }
   if (a.sp === b.sp) {
     const i = a.sp.ids.indexOf(pa), j = a.sp.ids.indexOf(pb);
     if (i >= 0 && j >= 0) { a.sp.ids[i] = pb; a.sp.ids[j] = pa; }
@@ -721,7 +733,6 @@ const r3 = v => Math.round(v * 1000) / 1000;
 /* slider + exact number + reset */
 const num = (k, v, min, max, step) => `<span class="rng"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}">` +
   `<input type="number" class="val" data-k="${k}" data-t="num" step="${step}" value="${r3(v)}"><button class="rs" data-reset="${k}" title="Reset">↺</button></span>`;
-const undoRow = `<div class="btnrow"><button data-do="undo" title="Ctrl+Z">↶ Undo</button><button data-do="redo" title="Ctrl+Y">↷ Redo</button></div>`;
 const posRows = it => row('X · Y (in)', `<span class="pair"><input type="number" data-k="x" data-t="num" step="0.05" value="${r3(it.x)}"><input type="number" data-k="y" data-t="num" step="0.05" value="${r3(it.y)}"></span>`) +
   (it.kind === 'text' ? '' : row('W · H (in)', `<span class="pair"><input type="number" data-k="w" data-t="num" step="0.05" min="0.1" value="${r3(it.w)}"><input type="number" data-k="h" data-t="num" step="0.05" min="0.1" value="${r3(it.h)}"></span>`)) +
   row('Size', `<div class="seg"><button class="small" data-do="smaller">− Smaller</button><button class="small" data-do="bigger">+ Bigger</button></div>`);
@@ -733,12 +744,12 @@ const common = it => posRows(it) + row('Rotate°', num('rot', it.rot || 0, -180,
 function pagePanel(sp) {
   const P = sp.design === 'pages' ? sp.pages : {}, cur = P[S.pside];
   const n = S.pick.size ? S.pick.size : photosFor(sp, S.pside).length;
-  return `<h3>Page creation (left / right bere bere)</h3>
+  return `<details class="card" id="pageBox"${S.pageOpen ? ' open' : ''}><summary><b>Page creation (left / right bere bere)</b></summary>
     <div class="seg">${['L', 'R', 'F'].map(k => `<button class="small${S.pside === k ? ' on' : ''}" data-pside="${k}">${SIDE_NAME[k]}${P[k] && P[k].ids.length ? ` (${P[k].ids.length})` : ''}</button>`).join('')}</div>
     <div class="pstyles">${Object.entries(PSTYLES).map(([k, st]) => `<button class="small${(cur ? cur.style : S.pstyle) === k ? ' on' : ''}" data-pstyle="${k}">${st.name}</button>`).join('')}</div>
     <p class="hint">${S.pick.size ? `Library-alli ✓ maadida <b>${S.pick.size} photos</b>` : `Ee sheet-na <b>${n} photos</b> (bere photos beku andre library-alli ✓ maadi)`} → <b>${SIDE_NAME[S.pside]}</b></p>
     <div class="btnrow"><button class="primary" data-do="pageplace">Place on ${SIDE_NAME[S.pside]}</button>${cur ? '<button data-do="pagenext">Layout ▶</button><button data-do="pageclear">Empty this page</button>' : ''}</div>
-    ${sp.design === 'pages' ? '<div class="btnrow"><button data-do="pageswap">⇄ Swap left / right</button><button data-do="pageauto">Back to auto design</button></div>' : ''}`;
+    ${sp.design === 'pages' ? '<div class="btnrow"><button data-do="pageswap">⇄ Swap left / right</button><button data-do="pageauto">Back to auto design</button></div>' : ''}</details>`;
 }
 function photoInfo(it) {
   if (it.photo == null) return '<p class="hint">Khaali frame: left side photo click maadi.</p>';
@@ -749,11 +760,11 @@ function photoInfo(it) {
 
 function renderProps() {
   const el = $('#props'), sp = curSp(), it = selItem(), { W, H } = S.size;
-  if (!sp) { el.innerHTML = undoRow + '<h3>Start</h3><p class="hint">Left side "Upload photos" click maadi, athava 📁 Projects-inda hale album open maadi.</p>'; return; }
+  if (!sp) { el.innerHTML = '<h3>Start</h3><p class="hint">Left side "Upload photos" click maadi, athava Projects-inda hale album open maadi.</p>'; return; }
   const idx = S.spreads.indexOf(sp);
   renderPropsInner(el, sp, it, idx, W, H);
   if (it && it.grp && !multiItems().length) el.insertAdjacentHTML('afterbegin', Frames.props(sp, it));
-  el.insertAdjacentHTML('afterbegin', undoRow);
+  Frames.bind(el); const pb = el.querySelector('#pageBox'); if (pb) pb.ontoggle = () => { S.pageOpen = pb.open; };
 }
 function multiAction(d) {
   const sp = curSp(), ms = multiItems(); if (!ms.length) return;
@@ -806,6 +817,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       <h3>Add to this sheet</h3>
       <div class="btnrow"><button data-do="addtext">Text</button><button data-do="addframe">Empty photo frame</button><button data-do="addblock">Colour block</button><button data-do="addpsd">PSD file</button></div>
       <div class="btnrow"><button data-do="fitsheet">⟳ Fit layout to photos</button></div>
+      ${Frames.panel()}
       ${pagePanel(sp)}
       <div class="kbd">Click = select · Drag = move · Corner = size · Red dot = rotate<br>Photo double-click = crop (drag photo inside, mouse wheel = zoom)<br>Delete = remove · Ctrl+D = duplicate · Arrows = nudge · Ctrl+Z = undo</div>`;
   } else if (it.kind === 'photo') {
@@ -825,7 +837,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       ${row('Fade (white)', num('fade', it.fade, 0, .9, .02))}
       ${row('Blur', num('blur', it.blur, 0, H * .05, .002))}
       ${row('Lock (drag = crop)', `<input type="checkbox" data-k="lock" data-t="bool"${it.lock ? ' checked' : ''}>`)}
-      ${common(it)}${arrange}`;
+      ${common(it)}${arrange}${Frames.panel()}`;
   } else if (it.kind === 'text') {
     el.innerHTML = `<h3>Text</h3><textarea data-k="text" data-t="str">${it.text.replace(/</g, '&lt;')}</textarea>
       ${row('Style', `<select data-preset-apply><option value="">— apply a style —</option>${Object.entries(TEXT_PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}</select>`)}
@@ -967,7 +979,7 @@ main.addEventListener('click', e => {
     if (!list.length) return toast(`${fn} photo-ge album sheet design illa`);
     const at = list.findIndex(t => 'tpl:' + t.id === sp.design), t = list[(at + 1) % list.length];
     Sheets.set(sp, t, tplSlots(t) !== fn); build(sp, i); S.sel = null; drawSheet(sp); renderProps();
-    toast(`📖 ${t.name} (${at + 2 > list.length ? 1 : at + 2} / ${list.length})${tplSlots(t) !== fn ? ` · ${fn} photo-ge edit maadide` : ''}`, 4000);
+    toast(`${t.name} (${at + 2 > list.length ? 1 : at + 2} / ${list.length})${tplSlots(t) !== fn ? ` · ${fn} photo-ge edit maadide` : ''}`, 4000);
   }
   else if (a === 'fit') { sp.v = 0; build(sp, i); S.sel = null; drawSheet(sp); toast('Sheet photos-ge match aago layout bantu'); }
   else if (a === 'minus') {
@@ -1185,6 +1197,7 @@ $('#tabbody').addEventListener('click', e => {
     removePhoto(+del.dataset.delphoto);
     return;
   }
+  const sr = e.target.closest('[data-star]'); if (sr) { const p = S.photos[+sr.dataset.star]; p.star = !p.star; People.touch(); return renderTab(); }
   const pk = e.target.closest('[data-pick]');
   if (pk) { const id = +pk.dataset.pick; S.pick.has(id) ? S.pick.delete(id) : S.pick.add(id); renderTab(); return renderProps(); }
   const t = e.target.closest('[data-photo]'); if (!t) return;
@@ -1388,26 +1401,17 @@ function runCommand(raw) {
   renderProps(); status();
   return done.length ? done.join(' · ') : 'Artha aaglilla. Udaharane: "3 photo left side round", "right side box", "background photo remove", "left right swap", "colour purple", "next layout".';
 }
-function initCmd() {
-  const f = $('#cmd'), inp = $('#cmdIn'), out = $('#cmdOut');
-  f.onsubmit = e => {
-    e.preventDefault(); const v = inp.value.trim(); if (!v) return;
-    let r; try { r = Assist.run(v); if (r == null) { Assist.hide(); r = runCommand(v); } } catch (err) { console.error(err); r = 'Error: ' + err.message; }
-    out.innerHTML = `<b>Neevu:</b> ${v.replace(/</g, '&lt;')} &nbsp;→&nbsp; ${r}`; inp.value = '';
-  };
-  f.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { inp.value = b.dataset.ex; inp.focus(); });
-}
 /* ---------- import: chosen photos → pick a layout → fixed on a sheet ---------- */
 function importOptions(ids, target) {
   const opts = [], acc = autoAccent(ids), n = ids.length;
   const mk = (label, fill) => { const sp = { sid: 'pv' + opts.length + '_' + uid(), ids: [...ids], design: 'blank', v: 0, accent: acc, bg: '#ffffff', items: [] }; fill(sp); opts.push({ label, sp }); };
   if (target === 'new') {
     const first = Sheets.ranked(ids);
-    for (const t of [...first, ...Sheets.every(ids).filter(t => !first.includes(t))]) mk(`${t.pack ? '📖 ' : 'PSD: '}${t.name} · ${Sheets.note(t, n)}`, sp => { Sheets.set(sp, t, tplSlots(t) < n); build(sp); });
+    for (const t of [...first, ...Sheets.every(ids).filter(t => !first.includes(t))]) mk(`${t.pack ? '' : 'PSD: '}${t.name} · ${Sheets.note(t, n)}`, sp => { Sheets.set(sp, t, tplSlots(t) < n); build(sp); });
     for (const [k, d] of Object.entries(DESIGNS)) {
       if (k === 'blank') continue;
       const seen = new Set();
-      for (let v = 0; v < 3; v++) {
+      for (let v = 0; v < (d.basic ? 1 : 3); v++) {
         const sp = { sid: 'x', ids: [...ids], design: k, v, accent: acc, bg: '#ffffff', items: [] }; build(sp, 0);
         const key = JSON.stringify(sp.items.filter(i => i.kind === 'photo').map(i => [i.x, i.y, i.w, i.h].map(x => x.toFixed(1))));
         if (seen.has(key)) continue; seen.add(key);
@@ -1434,7 +1438,7 @@ function openImport(ids) {
     opts = importOptions(ids, target); pick = Math.min(pick, opts.length - 1);
     m.innerHTML = `<div class="box wide"><div class="head"><b>⤓ Import ${ids.length} photos — layout aarisi</b><span class="sp"></span><button data-i="close">✕</button></div>
       <div class="istrip">${ids.map(id => `<img src="${S.photos[id].thumb}">`).join('')}</div>
-      <div class="seg itarget"><button class="small${target === 'new' ? ' on' : ''}" data-t="new">➕ Hosa sheet</button>${sp0 ? `<button class="small${target === 'L' ? ' on' : ''}" data-t="L">Sheet ${sn} · Left page</button><button class="small${target === 'R' ? ' on' : ''}" data-t="R">Sheet ${sn} · Right page</button>` : ''}</div>
+      <div class="seg itarget"><button class="small${target === 'new' ? ' on' : ''}" data-t="new">Hosa sheet</button>${sp0 ? `<button class="small${target === 'L' ? ' on' : ''}" data-t="L">Sheet ${sn} · Left page</button><button class="small${target === 'R' ? ' on' : ''}" data-t="R">Sheet ${sn} · Right page</button>` : ''}</div>
       <div class="igrid">${opts.map((o, k) => `<div class="iopt${k === pick ? ' on' : ''}" data-k="${k}"><div class="ipv" data-o="${k}" style="aspect-ratio:${S.size.W}/${S.size.H}"></div><span>${o.label}</span></div>`).join('')}</div>
       <div class="btnrow ifoot"><span class="muted">Click = aarisi · Double-click = takshana OK</span><span class="sp"></span><button data-i="close">Cancel</button><button class="primary" data-i="ok">✓ OK — sheet-ge fix maadi</button></div></div>`;
     const cur = opts; Sheets.lazy(m.querySelector('.igrid'), '[data-o]', el => Render.svgSpread(cur[+el.dataset.o].sp, S.size.W, S.size.H));
@@ -1467,7 +1471,7 @@ function openImport(ids) {
 /* ---------- projects window ---------- */
 async function showProjects() {
   const list = await Project.list(), m = $('#modal');
-  m.innerHTML = `<div class="box"><div class="head"><b>📁 My albums (projects)</b><span class="sp"></span><button data-p="new" class="primary">+ New album</button><button data-p="close">✕</button></div>
+  m.innerHTML = `<div class="box"><div class="head"><b>My albums (projects)</b><span class="sp"></span><button data-p="new" class="primary">+ New album</button><button data-p="close">✕</button></div>
     <p class="hint">Ella albums ee computer-alle save aagive, photos original quality-alli. Yaavudhe change maadidaga thanaagi save aagutte.</p>
     <div class="plist">${list.map(p => `<div class="pitem${p.id === Project.id ? ' on' : ''}"><div><b>${p.name.replace(/</g, '&lt;')}</b><br><span class="muted">${p.photos.filter(Boolean).length} photos · ${p.spreads.length} sheets · ${p.size.H}×${p.size.W} · ${new Date(p.updated).toLocaleString('en-IN')}</span></div>
       <span class="sp"></span><button data-p="open" data-id="${p.id}">Open</button><button data-p="del" data-id="${p.id}" class="danger">Delete</button></div>`).join('') || '<p class="hint">Innu save aada albums illa.</p>'}</div></div>`;
@@ -1485,6 +1489,6 @@ async function showProjects() {
     }
   };
 }
-initCmd(); Assist.init();
-initView();
+Assist.init(); People.init();
+initView(); Lang.init();
 init();
