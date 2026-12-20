@@ -11,6 +11,13 @@ const BACKDROPS = (() => {
   const lin = (id, a, b, v = true) => `<linearGradient id="${id}" x1="0" y1="0" x2="${v ? 0 : 1}" y2="${v ? 1 : 0}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
   const rad = (id, a, b) => `<radialGradient id="${id}" cx=".5" cy=".45" r=".8"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient>`;
 
+  /* soft colour clouds over the whole sheet (like a watercolour wash) and a paper surface */
+  const cloudF = (id, col, fq, k, cut = .42, oct = 4) => `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${fq}" numOctaves="${oct}" seed="${Math.floor(rnd(1, 999))}" result="n"/><feColorMatrix in="n" result="m" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${k} 0 0 0 ${f(-k * cut)}"/><feFlood flood-color="${col}" result="c"/><feComposite in="c" in2="m" operator="in"/></filter>`;
+  const paperF = `<filter id="pp" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" seed="7" result="t"/><feDiffuseLighting in="t" surfaceScale="1.4" lighting-color="#fff" result="l"><feDistantLight azimuth="45" elevation="58"/></feDiffuseLighting></filter>`;
+  const fill = (W, H, c, o = 1) => { const id = 'cl' + Math.floor(rnd(1, 1e6)); const q = (a, b) => (rnd(a, b)).toFixed(5); return [cloudF(id + 'a', c[1], q(.0006, .001), 6, .5, 4) + cloudF(id + 'b', c[3], q(.0011, .0017), 4.5, .47, 4) + cloudF(id + 'c', c[2], q(.0035, .005), 2.2, .45, 3) + paperF,
+    `<rect width="${W}" height="${H}" fill="${c[0]}"/><rect width="${W}" height="${H}" filter="url(#${id}b)" opacity="${f(.45 * o)}"/><rect width="${W}" height="${H}" filter="url(#${id}a)" opacity="${f(.5 * o)}"/><rect width="${W}" height="${H}" filter="url(#${id}c)" opacity="${f(.12 * o)}"/>`]; };
+  const paperTop = (W, H, o = .22) => `<rect width="${W}" height="${H}" filter="url(#pp)" opacity="${o}" style="mix-blend-mode:multiply"/>`;
+
   /* a leaf branch: stem from (x, y) at angle a, length L, leaves on both sides */
   function branch(x, y, a, L, col, k = 1, op = 1, style = 'fill') {
     const n = Math.round(rnd(6, 10)), bend = rnd(-.35, .35); let s = '', px = x, py = y, path = `M${f(x)} ${f(y)}`;
@@ -32,19 +39,14 @@ const BACKDROPS = (() => {
   const L = [], add = (name, kind, pal, fn) => L.push({ name, kind, pal: P[pal] || pal, fn });
 
   /* ---------- 1. watercolour washes ---------- */
-  const wash = where => (W, H, c) => { let d = wcF('wc', 220, 9) + wcF('wc2', 120, 3) + grain(.05), s = `<rect width="${W}" height="${H}" fill="${c[0]}"/>`; const spots = { corners: corners(W, H).map(([x, y]) => [x, y]), edges: [[0, H * .5], [W, H * .5], [W * .5, 0], [W * .5, H]], top: [...Array(6)].map((_, i) => [W * i / 5, 0]).concat([...Array(6)].map((_, i) => [W * i / 5, H])), left: [[0, 0], [0, H * .5], [0, H], [W * .15, H * .2], [W * .12, H * .8]], scatter: [...Array(9)].map(() => [rnd(0, W), rnd(0, H)]) }[where];
-    spots.forEach(([x, y], i) => { const r = H * rnd(.22, .4); let g = ''; for (let k = 0; k < 5; k++) g += `<ellipse cx="${f(x + rnd(-r, r) * .7)}" cy="${f(y + rnd(-r, r) * .7)}" rx="${f(r * rnd(.5, 1.3))}" ry="${f(r * rnd(.4, .9))}" transform="rotate(${f(rnd(0, 180))} ${f(x)} ${f(y)})" fill="${c[1 + (i + k) % 3]}" opacity="${f(rnd(.25, .5))}"/>`;
-      s += `<g filter="url(#wc)">${g}</g><g filter="url(#wc2)" opacity=".5"><ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(r * .9)}" ry="${f(r * .7)}" fill="none" stroke="${c[3]}" stroke-width="${f(r * .05)}"/></g>`; });
-    if (where !== 'scatter') for (let i = 0; i < 26; i++) { const [x, y] = pick(spots); s += `<circle cx="${f(x + rnd(-H * .35, H * .35))}" cy="${f(y + rnd(-H * .35, H * .35))}" r="${f(rnd(1.5, 5))}" fill="${c[3]}" opacity=".5"/>`; }
-    return [d, s + grainRect(W, H)]; };
-  [['corners', 'blush'], ['corners', 'sage'], ['edges', 'sky'], ['top', 'beige'], ['left', 'lilac'], ['scatter', 'peach'], ['corners', 'mint'], ['top', 'rose'], ['edges', 'lemon'], ['left', 'ocean'], ['scatter', 'sage'], ['corners', 'terracotta'], ['top', 'olive'], ['edges', 'blush'], ['scatter', 'sky']].forEach(([w, p], i) => add(`Watercolour ${i + 1}`, 'wash', p, wash(w)));
+  const wash = str => (W, H, c) => { const [d, b] = fill(W, H, c, str); return [d + grain(.04), b + paperTop(W, H)]; };
+  [[1, 'sage'], [.8, 'beige'], [.9, 'blush'], [.8, 'sky'], [.55, 'olive'], [.7, 'peach'], [.8, 'lilac'], [.8, 'mint'], [.5, 'terracotta'], [.6, 'sage'], [.6, 'rose'], [1, 'ocean'], [.8, 'lemon'], [.6, 'beige'], [1, 'beige']].forEach(([w, p], i) => add(`Watercolour ${i + 1}`, 'wash', p, wash(w)));
 
   /* ---------- 2. botanical ---------- */
-  const bot = mode => (W, H, c) => { let s = `<rect width="${W}" height="${H}" fill="${c[0]}"/>`, d = grain(.045) + wcF('wc', 50, 10); const L0 = H * .55, line = mode.includes('line');
-    if (mode.includes('wash')) corners(W, H).forEach(([x, y], i) => { if (i % 2 === 0) s += `<ellipse filter="url(#wc)" cx="${x}" cy="${y}" rx="${H * .5}" ry="${H * .4}" fill="${c[3]}" opacity=".7"/>`; });
+  const bot = mode => (W, H, c) => { const [fd, fb] = fill(W, H, c, .45); let s = fb, d = fd + grain(.045) + wcF('wc', 50, 10); const L0 = H * .62, line = mode.includes('line');
     const at = { corners: corners(W, H).filter((_, i) => i % 2 === 0), all: corners(W, H), bottom: [...Array(Math.round(W / H * 3) + 1)].map((_, i) => [W * i / Math.round(W / H * 3), H, -PI / 2 + rnd(-.5, .5)]), left: [[0, H * .2, .2], [0, H * .5, 0], [0, H * .85, -.25]], top: [...Array(Math.round(W / H * 3) + 1)].map((_, i) => [W * i / Math.round(W / H * 3), 0, PI / 2 + rnd(-.5, .5)]) }[mode.split('-')[0]];
-    for (const [x, y, a] of at) for (let k = 0; k < 4; k++) s += branch(x, y, a + rnd(-.55, .55), L0 * rnd(.55, 1.05), c[1 + k % 3], 1, line ? .8 : .85, line ? 'line' : 'fill');
-    return [d, s + grainRect(W, H)]; };
+    for (const [x, y, a] of at) for (let k = 0; k < 4; k++) s += branch(x, y, a + rnd(-.55, .55), L0 * rnd(.55, 1.05), c[1 + k % 3], 1, line ? .5 : .45, line ? 'line' : 'fill');
+    return [d, s + paperTop(W, H, .18)]; };
   [['corners', 'sage'], ['all', 'olive'], ['bottom', 'mint'], ['left', 'sage'], ['top', 'beige'], ['corners-wash', 'blush'], ['all-line', 'beige'], ['bottom-wash', 'olive'], ['corners-line', 'sage'], ['left-wash', 'ocean'], ['top-wash', 'rose'], ['corners', 'emerald'], ['all-line', 'noir'], ['bottom', 'terracotta'], ['corners-wash', 'lemon']].forEach(([m, p], i) => add(`Leaves ${i + 1}`, 'leaf', p, bot(m)));
 
   /* ---------- 3. boho shapes ---------- */
@@ -70,9 +72,9 @@ const BACKDROPS = (() => {
   [['v', 'beige'], ['h', 'terracotta'], ['d', 'sage'], ['v', 'blush'], ['h', 'olive'], ['d', 'navy'], ['v', 'noir'], ['h', 'sky']].forEach(([t, p], i) => add(`Torn paper ${i + 1}`, 'torn', p, torn(t)));
 
   /* ---------- 5. leaf shadows ---------- */
-  const shadow = win => (W, H, c) => { let s = `<rect width="${W}" height="${H}" fill="${c[0]}"/><rect width="${W}" height="${H}" fill="url(#lg)" opacity=".3"/>`, d = lin('lg', c[0], c[3]) + blurF('bl', H * .018) + grain(.05); let g = '';
-    if (win) for (let i = 0; i < Math.ceil(W / H * 3); i++) g += `<rect x="${f(i * H * .45 + H * .1)}" y="-50" width="${f(H * .05)}" height="${H + 100}" transform="skewX(-14)" opacity=".45"/>`;
-    for (let k = 0; k < Math.ceil(W / H * 1.5); k++) g += branch(rnd(-H * .1, W), pick([0, H]), rnd(0, 2 * PI), H * rnd(.5, .9), c[4], 1.3, 1);
+  const shadow = win => (W, H, c) => { const [fd, fb] = fill(W, H, c, .3); let s = fb + `<rect width="${W}" height="${H}" fill="url(#lg)" opacity=".25"/>`, d = fd + lin('lg', c[0], c[3]) + blurF('bl', H * .018) + grain(.06); let g = '';
+    if (win && false) for (let i = 0; i < Math.ceil(W / H * 3); i++) g += `<rect x="${f(i * H * .45 + H * .1)}" y="-50" width="${f(H * .05)}" height="${H + 100}" transform="skewX(-14)" opacity=".45"/>`;
+    for (let k = 0, n = Math.max(3, Math.ceil(W / H * 2)); k < n; k++) { const top = k % 3 !== 2; g += branch(W * (k + rnd(0, .8)) / n, top ? -H * .05 : H * 1.05, top ? rnd(.35, 2.8) : -rnd(.6, 2.5), H * rnd(.6, 1.05), c[4], 1.6, 1); }
     s += `<g filter="url(#bl)" opacity=".2" fill="${c[4]}">${g.replace(/fill="[^"]+"/g, `fill="${c[4]}"`).replace(/stroke="[^"]+"/g, `stroke="${c[4]}"`)}</g>`;
     return [d, s + grainRect(W, H)]; };
   [[1, 'beige'], [0, 'sage'], [1, 'blush'], [0, 'beige'], [1, 'olive'], [0, 'peach'], [1, 'sky'], [0, 'terracotta']].forEach(([w, p], i) => add(`Leaf shadow ${i + 1}`, 'shadow', p, shadow(w)));
@@ -117,14 +119,14 @@ const BACKDROPS = (() => {
   [['bokeh', 'noir'], ['stars', 'navy'], ['dust', 'wine'], ['rays', 'emerald'], ['bokeh', 'wine'], ['dust', 'noir']].forEach(([t, p], i) => add(`Shine ${i + 1}`, 'dark', p, luxe(t)));
 
   /* ---------- 10. papers ---------- */
-  const paper = (fq, o) => (W, H, c) => [grain(o, fq) + `<filter id="fb"><feTurbulence type="fractalNoise" baseFrequency=".004" numOctaves="3" seed="${Math.floor(rnd(1, 50))}"/><feColorMatrix values="0 0 0 0 ${parseInt(c[4].slice(1, 3), 16) / 255} 0 0 0 0 ${parseInt(c[4].slice(3, 5), 16) / 255} 0 0 0 0 ${parseInt(c[4].slice(5, 7), 16) / 255} 0 0 0 .18 0"/></filter>`, `<rect width="${W}" height="${H}" fill="${c[0]}"/><rect width="${W}" height="${H}" filter="url(#fb)"/>${grainRect(W, H)}`];
+  const paper = (fq, o) => (W, H, c) => [grain(o, fq) + `<filter id="fb"><feTurbulence type="fractalNoise" baseFrequency=".004" numOctaves="3" seed="${Math.floor(rnd(1, 50))}"/><feColorMatrix values="0 0 0 0 ${parseInt(c[4].slice(1, 3), 16) / 255} 0 0 0 0 ${parseInt(c[4].slice(3, 5), 16) / 255} 0 0 0 0 ${parseInt(c[4].slice(5, 7), 16) / 255} 0 0 0 .18 0"/></filter>`, (() => { const [fd, fb] = fill(W, H, [c[0], c[3], c[2], c[3]], .35); return fb.replace('</rect>', '') + `<rect width="${W}" height="${H}" filter="url(#fb)"/>${grainRect(W, H)}` + paperTop(W, H, .2) + `<defs>${fd}</defs>`; })()];
   [[.9, .1, 'beige'], [.6, .12, ['#d6b58c', '#b08a5a', '#c9a476', '#e0c49c', '#6b4a24']], [1.4, .08, ['#f6f3ee', '#ccc', '#ddd', '#eee', '#8a8378']], [.7, .14, ['#c9c7c3', '#999', '#aaa', '#bbb', '#55524d']], [1.1, .08, 'blush'], [.9, .09, 'sage']].forEach(([fq, o, p], i) => add(`Paper ${i + 1}`, 'paper', p, paper(fq, o)));
 
   /* ---------- the image for one backdrop at one shape ---------- */
   const cache = new Map();
   function asset(n, ar) {
     const a = Math.max(.25, Math.min(6, Math.round(ar * 20) / 20)), key = n + '|' + a; if (cache.has(key)) return cache.get(key);
-    const b = L[n]; if (!b) return null; seed = 1000 + n * 97; const H = 1000, W = Math.round(H * a), [defs, body] = b.fn(W, H, b.pal);
+    const b = L[n]; if (!b) return null; seed = 1000 + n * 97; const H = 1000, W = Math.round(H * a), [defs, b0] = b.fn(W, H, b.pal), light = !/^#[0-4]/.test(b.pal[0]) && !['paper', 'wash', 'leaf', 'shadow'].includes(b.kind), body = b0 + (light ? `<rect width="${W}" height="${H}" fill="${b.pal[0]}" opacity="${b.kind === 'pattern' ? .2 : .38}"/>` : '');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="none"><defs>${defs}</defs>${body}</svg>`;
     const o = { id: 'bd' + n, name: b.name, w: W, h: H, url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) }; cache.set(key, o); return o;
   }
@@ -169,6 +171,7 @@ const Backdrop = (() => {
     return `<p class="hint">${L('Click = sheet hinde backdrop. Yaava album size aadru adakke thanaagi fit aagutte, HD-alli print aagutte.', 'Click to put a backdrop behind the sheet. It fits any album size by itself and prints sharp.')}</p>
       <div class="seg">${[['L', 'Left page'], ['R', 'Right page'], ['F', 'Full sheet']].map(([v, n]) => `<button class="small${ar === v ? ' on' : ''}" data-bdarea="${v}">${n}</button>`).join('')}</div>
       <div class="btnrow">${has ? `<button data-bdx="1">✕ ${L('Backdrop tegi', 'Remove backdrop')}</button><button data-bdall="1">${L('Ella sheets-ge ide', 'Same on all sheets')}</button>` : ''}</div>
+      ${has ? `<div class="seg">${[[.45, L('Tumba light', 'Very light')], [.7, 'Light'], [1, 'Full']].map(([v, n]) => `<button class="small${(sp.items.find(i => i.bdrop).opacity ?? 1) === v ? ' on' : ''}" data-bdop="${v}">${n}</button>`).join('')}</div>` : ''}
       <div class="chips echips">${kinds.map(([v, n, c]) => `<button class="fchip${k === v ? ' on' : ''}" data-bdk="${v}">${n} (${c})</button>`).join('')}</div>
       <div class="bdg">${cards.join('')}</div>`;
   }
@@ -188,6 +191,7 @@ const Backdrop = (() => {
     body.querySelectorAll('[data-bd]').forEach(b => b.onclick = () => put({ bd: +b.dataset.bd }));
     body.querySelectorAll('[data-bdasset]').forEach(b => b.onclick = () => put({ asset: b.dataset.bdasset }));
     const x = body.querySelector('[data-bdx]'); if (x) x.onclick = () => { const sp = curSp(); snap(true); sp.items = sp.items.filter(i => !i.bdrop); drawSheet(sp); renderTab(); renderProps(); toast(L('Backdrop tegeyithu', 'Backdrop removed'), 5000, true); };
+    body.querySelectorAll('[data-bdop]').forEach(b => b.onclick = () => { const sp = curSp(); snap(true); sp.items.forEach(i => { if (i.bdrop) i.opacity = +b.dataset.bdop; }); drawSheet(sp); renderTab(); });
     const al = body.querySelector('[data-bdall]'); if (al) al.onclick = () => { const src = curSp().items.filter(i => i.bdrop); snap(true); S.spreads.forEach(sp => { if (sp === curSp()) return; sp.items = [...src.map(i => ({ ...i, id: uid() })), ...sp.items.filter(i => !i.bdrop)]; drawSheet(sp); }); toast(L('Ella sheets-ge backdrop bantu', 'Backdrop on all sheets'), 5000, true); };
   }
   /* after a size change or a new design: backdrops fill their page again and stay at the back */
