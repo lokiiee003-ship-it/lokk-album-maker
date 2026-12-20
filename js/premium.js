@@ -96,14 +96,14 @@ const PREMIUM_ART = (() => {
   const lines = (b, t, color) => [block(R(b.x, b.y, b.w, t), color), block(R(b.x, b.y + b.h - t, b.w, t), color), block(R(b.x, b.y, t, b.h), color), block(R(b.x + b.w - t, b.y, t, b.h), color)];
   /* photos in a box: by their own shapes when there are few, else an even grid */
   function even(list, b, g) {
-    const n = list.length; let best = null;
+    g *= .45; const n = list.length; let best = null;
     for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), w = (b.w - g * (c - 1)) / c, h = (b.h - g * (r - 1)) / r; if (w <= 0 || h <= 0) continue; const s = Math.abs(Math.log(w / h / 1.15)) + (c * r - n) * .12; if (!best || s < best.s) best = { s, c, r, h }; }
     const out = []; let i = 0; for (let r = 0; r < best.r; r++) { const c = Math.min(best.c, n - i), w = (b.w - g * (c - 1)) / c; for (let k = 0; k < c; k++, i++) out.push({ ...R(b.x + k * (w + g), b.y + r * (best.h + g), w, best.h), id: list[i].id }); }
     return out;
   }
   /* a tidy block: full rows (or columns) of photos in their own shapes, stretched a little (at most a quarter) to fill the box */
   function fill(list, b, g, v) {
-    const n = list.length; if (!n) return []; if (n > 12) return even(list, b, g);
+    g *= .45; const n = list.length; if (!n) return []; if (n > 12) return even(list, b, g / .45);
     const opts = [], ars = list.map(p => p.ar);
     const cut = (arr, k) => {   // k runs with nearly equal sums, order kept
       const t = arr.reduce((s, x) => s + x, 0) / k, runs = []; let at = 0;
@@ -118,7 +118,7 @@ const PREMIUM_ART = (() => {
       runs.forEach((r, ri) => { const th = size[ri] * across, w = r.map(i => size[ri] * inv[i] * along), full = w.reduce((s, x) => s + x, 0) + g * (r.length - 1); let l = (L - full) / 2; r.forEach((i, q) => { cells[i] = row ? R(b.x + l, b.y + m, w[q], th) : R(b.x + m, b.y + l, th, w[q]); cells[i].id = list[i].id; l += w[q] + g; }); m += th + g; });
       const area = cells.reduce((s, c) => s + c.w * c.h, 0) / (b.w * b.h), small = Math.min(...cells.map(c => c.w * c.h)) / (b.w * b.h / n); opts.push({ cells, s: area + .25 * Math.min(1, small) - Math.abs(Math.log(across / along)) * .3 });
     }
-    if (!opts.length) return even(list, b, g); opts.sort((x, y) => y.s - x.s); return opts[v % Math.min(3, opts.length)].cells;
+    if (!opts.length) return even(list, b, g / .45); opts.sort((x, y) => y.s - x.s); return opts[v % Math.min(3, opts.length)].cells;
   }
   /* takes the photo that suits this cell best out of the list */
   const take = (list, c) => { let b = 0, d = 1e9; list.forEach((p, j) => { const e = Math.abs(Math.log(c.w / c.h / p.ar)) + j * .01; if (e < d) { d = e; b = j; } }); return { ...c, id: list.splice(b, 1)[0].id }; };
@@ -149,7 +149,7 @@ const PREMIUM_ART = (() => {
     gallery(c) {   // matted prints in a row
       const { l, W, H, v } = c; if (l.length === 1) return A.centre(c);
       const t0 = l.reduce((s, p) => s + p.ar, 0), many = (W * .88 - H * .075 * (l.length - 1)) / t0 < H * .42, b = R(W * .06, H * (many ? .09 : .14), W * .88, H * (many ? .72 : .6));
-      let cells; if (many) cells = fill(l, b, H * .05, v); else { const g = H * .075, t = l.reduce((s, p) => s + p.ar, 0), h = Math.min(b.h, (b.w - g * (l.length - 1)) / t); let x = W / 2 - (t * h + g * (l.length - 1)) / 2; cells = l.map(p => { const c = { ...R(x, b.y + (b.h - h) / 2, p.ar * h, h), id: p.id }; x += c.w + g; return c; }); }
+      let cells; if (many) cells = fill(l, b, H * .05, v); else { const g = H * .03, t = l.reduce((s, p) => s + p.ar, 0), h = Math.min(b.h, (b.w - g * (l.length - 1)) / t); let x = W / 2 - (t * h + g * (l.length - 1)) / 2; cells = l.map(p => { const c = { ...R(x, b.y + (b.h - h) / 2, p.ar * h, h), id: p.id }; x += c.w + g; return c; }); }
       return { cells, mat: 1, frame: [R(H * .04, H * .04, W - H * .08, H * .92)], title: [W / 2, H * .835, .9], flowers: [[0, H, .6], [W, 0, .6]] };
     },
     overlap({ l, W, H, v }) {   // framed prints lying over a big photo
@@ -220,10 +220,10 @@ const PREMIUM_ART = (() => {
     if ((a.full || []).length && (ak === 'side' || ak === 'overlap')) { const e = a.full[0]; items.push(block(R(e.x + e.w - H * .006, 0, H * .012, H), t.gold)); }
     for (const c of a.big || []) {
       if (a.halo) { const k = a.halo, sh = { shape: c.shape }, o = H * .022 * k; under.push(block(grow(c, o + th * 1.6), t.gold, sh), block(grow(c, o), t.bg, sh)); items.push(P(c)); }
-      else { if (a.ring) items.push(...lines(grow(c, H * .022), th, t.gold)); items.push(P(c, { border: H * .014, shadow: H * .008 })); }
+      else { if (a.ring) items.push(...lines(grow(c, H * .022), th, t.gold)); items.push(P(c, { shadow: H * .006 })); }
     }
-    (a.cells || []).forEach(c => items.push(P(c, a.mat ? { border: H * .018, shadow: H * .009 } : { border: H * .007, shadow: H * .005 })));
-    (a.over || []).forEach(c => items.push(P(c, { border: H * .013, shadow: H * .012 })));
+    (a.cells || []).forEach(c => items.push(P(c, { shadow: H * .004 })));   // plain boxes, no white border
+    (a.over || []).forEach(c => items.push(P(c, { shadow: H * .008 })));
     if (a.title) {
       const [cx, y, k] = a.title, dark = (a.panel || []).some(b => cx > b.x && cx < b.x + b.w && y > b.y && y < b.y + b.h) && /^#(8c|5a)/.test(t.panel), ink = dark ? '#f3dfa9' : t.ink;
       const one = makeText('script', cx, y, H, t.words[0]); Object.assign(one, { color: ink, size: H * .078 * k }); fitText(one); const room = 1.84 * Math.min(cx, W - cx); if (one.w > room) { one.size *= room / one.w; fitText(one); } one.x = cx - one.w / 2;

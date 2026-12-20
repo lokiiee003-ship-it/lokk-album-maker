@@ -1,5 +1,5 @@
 /* the picture of an art item: a drawn backdrop is made for the item's own shape, so it never stretches */
-const artOf = it => it.bd != null && typeof BACKDROPS !== 'undefined' ? BACKDROPS.asset(it.bd, it.w / it.h) : S.assets.get(it.asset);
+const artOf = it => it.ol ? outlineArt(it) : it.bd != null && typeof BACKDROPS !== 'undefined' ? BACKDROPS.asset(it.bd, it.w / it.h) : S.assets.get(it.asset);
 /* Drawing sheets: SVG for the on-screen editor, canvas for print export.
    Both use the same shape paths and crop maths so the export matches the screen. */
 const Render = (() => {

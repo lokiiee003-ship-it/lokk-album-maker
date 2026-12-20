@@ -164,7 +164,7 @@ const Backdrop = (() => {
   const mine = () => [...S.assets.values()].filter(a => a.group === 'bdpack');
   function panel() {
     const ar = S.bdArea || 'F', k = S.bdKind || '', { W, H } = S.size, r = area(ar), ratio = r.w / r.h, own = mine();
-    const kinds = [...BACKDROPS.KINDS.map(([v, kn, en]) => [v, L(kn, en), v ? BACKDROPS.list.filter(b => b.kind === v).length : BACKDROPS.list.length]), ...(own.length ? [['mine', L('Nimma pictures', 'Your pictures'), own.length]] : [])];
+    const kinds = [...BACKDROPS.KINDS.map(([v, kn, en]) => [v, L(kn, en), v ? BACKDROPS.list.filter(b => b.kind === v).length : BACKDROPS.list.length]), ...(own.length ? [['mine', L('Photo backdrops', 'Photo backdrops'), own.length]] : [])];
     const sp = curSp(), has = sp && sp.items.some(i => i.bdrop);
     const cards = k === 'mine' ? own.map(a => `<button class="bdc" data-bdasset="${a.id}" title="${a.name}"><span style="aspect-ratio:${ratio};background-image:url(&quot;${a.tu || a.url}&quot;)"></span></button>`)
       : BACKDROPS.list.map((b, i) => [b, i]).filter(([b]) => !k || b.kind === k).map(([b, i]) => `<button class="bdc" data-bd="${i}" title="${b.name}"><img loading="lazy" style="aspect-ratio:${ratio}" src="${BACKDROPS.asset(i, Math.min(ratio, 3)).url}" alt=""><i>${b.name}</i></button>`);
@@ -195,13 +195,17 @@ const Backdrop = (() => {
     const al = body.querySelector('[data-bdall]'); if (al) al.onclick = () => { const src = curSp().items.filter(i => i.bdrop); snap(true); S.spreads.forEach(sp => { if (sp === curSp()) return; sp.items = [...src.map(i => ({ ...i, id: uid() })), ...sp.items.filter(i => !i.bdrop)]; drawSheet(sp); }); toast(L('Ella sheets-ge backdrop bantu', 'Backdrop on all sheets'), 5000, true); };
   }
   /* after a size change or a new design: backdrops fill their page again and stay at the back */
-  function fix(sp) { const b = sp.items.filter(i => i.bdrop); if (!b.length) return; b.forEach(i => Object.assign(i, area(i.bdrop))); sp.items = [...b.filter(i => i.bdrop === 'F'), ...b.filter(i => i.bdrop !== 'F'), ...sp.items.filter(i => !i.bdrop)]; }
+  function fix(sp) {
+    const b = sp.items.filter(i => i.bdrop); if (!b.length) return;
+    const has = k => b.some(i => i.bdrop === k || i.bdrop === 'F'), W2 = S.size.W / 2;   // your backdrop takes the place of the design's own
+    sp.items = sp.items.filter(i => !i.bdesign || !(has('F') || (i.x < W2 - .01 ? has('L') : has('R'))) || (i.w > W2 + .01 && !has('F') && !(has('L') && has('R')))); b.forEach(i => Object.assign(i, area(i.bdrop))); sp.items = [...sp.items.filter(i => i.bdesign), ...b.filter(i => i.bdrop === 'F'), ...b.filter(i => i.bdrop !== 'F'), ...sp.items.filter(i => !i.bdrop && !i.bdesign)]; }
   /* your own pictures (private pack, this computer only) */
   function load() {
-    const P = window.ELEMENT_PACK; OWN_ELEMENTS.forEach(e => S.assets.set(e.id, { ...e, group: 'own' })); if (!P) return;
+    const P = window.ELEMENT_PACK || window.USER_PACK; OWN_ELEMENTS.forEach(e => S.assets.set(e.id, { ...e, group: 'own' })); if (!P) return;
     const blob = d => { const bin = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([u8], { type: d.slice(5, d.indexOf(';')) })); };
-    (P.elements || []).forEach(e => S.assets.set(e.id, { id: e.id, name: e.name, kind: e.kind, group: 'pack', w: e.w, h: e.h, url: blob(e.d) }));
-    (P.backdrops || []).forEach(e => S.assets.set(e.id, { id: e.id, name: e.name, group: 'bdpack', w: e.w, h: e.h, url: blob(e.d), tu: e.t }));
+    const url = e => e.d ? blob(e.d) : e.src;   // pictures inside the file (works from a folder) or beside it (website)
+    (P.elements || []).forEach(e => S.assets.set(e.id, { id: e.id, name: e.name, kind: e.kind, group: 'pack', w: e.w, h: e.h, url: url(e) }));
+    (P.backdrops || []).forEach(e => S.assets.set(e.id, { id: e.id, name: e.name, group: 'bdpack', w: e.w, h: e.h, url: url(e), tu: e.t }));
   }
   return { panel, bind, put, fix, load, area };
 })();

@@ -264,7 +264,18 @@ const PSTYLES = {
   polaroid: { name: '▣ Polaroid', shape: 'rect', border: .018, shadow: .01, tilt: true },
   panel: { name: '■ Colour panel', shape: 'rect', border: .01, panel: true },
   fit: { name: '⤢ Full photo (no cut)', shape: 'rect', fitWhole: true, border: .006, shadow: .005 },
+  f2: { name: '▭ 4×6 · 2 box', shape: 'rect', four: 2, shadow: .004 },   // real 4 x 6 inch boxes, no border, small gap
+  f3: { name: '▭ 4×6 · 3 box', shape: 'rect', four: 3, shadow: .004 },
+  f4: { name: '▭ 4×6 · 4 box', shape: 'rect', four: 4, shadow: .004 },
 };
+/* n boxes of 4 x 6 inches on a page (smaller only when the page is too small). Layout ▶ turns them upright. */
+function fourBySix(n, r, v) {
+  const g = .15, fit = up => { const bw = up ? 4 : 6, bh = up ? 6 : 4, [c, rw] = up ? [n, 1] : n === 4 ? [2, 2] : [1, n]; return { bw, bh, c, rw, k: Math.min(1, r.w / (c * bw + (c - 1) * g), r.h / (rw * bh + (rw - 1) * g)) }; };
+  const a = fit(false), b = fit(true), first = a.k >= 1 || a.k >= b.k ? a : b, { bw, bh, c, rw, k } = v % 2 ? (first === a ? b : a) : first;   // the one that keeps real 4 x 6 first
+  const w = bw * k, h = bh * k, gg = g * k;
+  const x0 = r.x + (r.w - (c * w + (c - 1) * gg)) / 2, y0 = r.y + (r.h - (rw * h + (rw - 1) * gg)) / 2;
+  return Array.from({ length: n }, (_, i) => ({ x: x0 + (i % c) * (w + gg), y: y0 + Math.floor(i / c) * (h + gg), w, h }));
+}
 const SIDE_NAME = { L: 'Left page', R: 'Right page', F: 'Full sheet' };
 function pageRect(side) {
   const { W, H } = S.size, m = H * .06;
@@ -282,6 +293,11 @@ function pageItems(side, pg, sv) {
   const g = H * (st.gap ?? .025), v = (pg.v || 0) + (sv || 0);
   const list = pg.ids.map(id => ({ id, ar: st.square ? 1 : S.photos[id].ar }));
   let cells;
+  if (st.four) {
+    const boxes = fourBySix(st.four, r, v);
+    boxes.forEach((b, i) => out.push(photoItem(b, pg.ids[i] ?? null, { shadow: st.shadow * H, page: side })));
+    return out;
+  }
   if (st.row) {   // all photos side by side in one line, each keeps its own shape
     const sum = list.reduce((a, p) => a + p.ar, 0), h = Math.min(r.h * .8, (r.w - g * (list.length - 1)) / sum);
     let x = r.x + (r.w - (sum * h + g * (list.length - 1))) / 2; const y = r.y + (r.h - h) / 2;
@@ -690,7 +706,7 @@ function removePhoto(pid, bulk) {
 }
 function doPlace(sp, side, n, style) {
   if (!sp) return 'Modalu photos upload maadi';
-  const ids = photosFor(sp, side, n);
+  const ids = photosFor(sp, side, n ?? PSTYLES[style]?.four);
   if (!ids.length) { toast('Photos illa: library-alli photos ✓ maadi athava upload maadi'); return 'Photos sikkilla'; }
   snap(true); placePage(sp, side, ids, style);
   S.pick.clear(); S.pside = side; S.pstyle = style; S.sel = null; S.cur = sp.sid;
@@ -929,7 +945,7 @@ $('#props').addEventListener('click', e => {
     S.pstyle = t.dataset.pstyle;
     if (multiItems().length) return renderProps();
     const pg = sp.design === 'pages' && sp.pages[S.pside];
-    if (pg && pg.ids.length) { snap(true); pg.style = S.pstyle; pg.auto = false; buildPages(sp); drawSheet(sp); }
+    if (pg && pg.ids.length) { snap(true); pg.style = S.pstyle; pg.auto = false; const n = PSTYLES[S.pstyle].four; if (n && pg.ids.length > n) pg.ids = pg.ids.slice(0, n); buildPages(sp); drawSheet(sp); }
     return renderProps();
   }
   if (t.dataset.do === 'pageplace') return doPlace(sp, S.pside, null, S.pstyle);

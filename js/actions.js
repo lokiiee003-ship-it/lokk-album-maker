@@ -98,7 +98,7 @@ const Act = (() => {
         const ids = freeIds(sp); snap(true);
         const t = !/^(next|prev|previous|random|other|different)$/.test(q) && S.templates.find(t => t.name.toLowerCase() === q) || S.templates.find(t => t.name.toLowerCase() === 'sheet ' + q || t.name.toLowerCase() === 'creation ' + q);
         const k = Object.keys(DESIGNS).find(k => k === q || DESIGNS[k].name.toLowerCase() === q) || Object.keys(DESIGNS).find(k => !/^(next|prev|previous|random|other|different)$/.test(q) && DESIGNS[k].name.toLowerCase().includes(q));
-        if (q === 'premium') { const K = Basic.prem(); Frames.unbox(sp); sp.design = K[(K.indexOf(sp.design) + 1 + (K.includes(sp.design) ? 0 : S.spreads.indexOf(sp) * 7)) % K.length]; sp.v = 0; build(sp); }
+        if (q === 'premium' || q === '4x6') { const K = Basic.prem().filter(k => q !== '4x6' || k.startsWith('pm2_')); Frames.unbox(sp); sp.design = K[(K.indexOf(sp.design) + 1 + (K.includes(sp.design) ? 0 : S.spreads.indexOf(sp) * 7)) % K.length]; sp.v = 0; build(sp); }
         else if (t) { Sheets.set(sp, t, tplSlots(t) !== ids.length); build(sp); }
         else if (k) { sp.design = k; sp.v = 0; build(sp); }
         else if (a.name && !/^(next|prev|previous|random|other|different)$/.test(q)) { hist.undo.pop(); no(`"${esc(a.name)}" design illa.`, `There is no design called "${esc(a.name)}".`); }
@@ -184,11 +184,25 @@ const Act = (() => {
     },
     async remove_text(a) { const L2 = sheets(a); let n = 0; snap(true); for (const sp of L2) { const one = !a.all && L2.length === 1 && (a.find || (selItem() && selItem().kind === 'text')) ? textItem(a, sp) : null, k = sp.items.length; sp.items = sp.items.filter(i => one ? i !== one : i.kind !== 'text'); n += k - sp.items.length; } S.sel = null; if (!n) no('Tegeyokke text illa.', 'There is no text to remove.'); return L(`${n} text tegede`, `${n} texts removed`); },
     async add_element(a) {
-      const q = String(a.name || '').toLowerCase().trim(), all = [...S.assets.values()].filter(x => x.builtin || x.group === 'element'), el = all.find(x => x.name.toLowerCase() === q) || all.find(x => x.name.toLowerCase().includes(q) || (q && q.includes(x.name.toLowerCase())));
+      const pool = [...S.assets.values()].filter(x => (x.group === 'pack' || x.group === 'own') && x.kind === (a.kind === 'line' ? 'line' : 'leaf'));
+      if (a.kind && !a.name && pool.length) a.name = pool[Math.floor(Math.random() * pool.length)].name;   // a leaf / flower / divider: a different one each time
+      const q = String(a.name || '').toLowerCase().trim(), all = [...S.assets.values()].filter(x => x.builtin || ['element', 'pack', 'own'].includes(x.group)), el = all.find(x => x.name.toLowerCase() === q) || all.find(x => x.name.toLowerCase().includes(q) || (q && q.includes(x.name.toLowerCase())));
       if (!el || !q) { S.tab = 'elements'; no(`"${esc(q)}" element illa. Elements tab-alli iro: ${all.slice(0, 12).map(x => x.name).join(', ')}…`, `There is no "${esc(q)}" element. Available: ${all.slice(0, 12).map(x => x.name).join(', ')}…`); }
-      const L2 = sheets(a), { W } = S.size, k = a.size === 'big' || a.size === 'bigger' ? 1.8 : a.size === 'small' || a.size === 'smaller' ? .6 : 1, w = (el.builtin ? W * .12 : W * .2) * k, h = w * el.h / el.w; snap(true); let it;
-      for (const sp of L2) { it = { id: uid(), kind: 'art', asset: el.id, w, h, ...spot(a.position || 'top right corner', w, h), rot: 0, opacity: 1, tint: a.color ? needColour(a.color) : el.builtin ? el.tint : null, flip: false, user: true }; sp.items.push(it); }
+      const L2 = sheets(a), { W } = S.size, k = a.size === 'big' || a.size === 'bigger' ? 1.8 : a.size === 'small' || a.size === 'smaller' ? .6 : 1, soft = el.group === 'pack' || el.group === 'own', w = (el.builtin || soft ? W * .12 : W * .2) * k, h = w * el.h / el.w; snap(true); let it;
+      for (const sp of L2) { it = { id: uid(), kind: 'art', asset: el.id, w, h, ...spot(a.position || 'top right corner', w, h), rot: 0, opacity: 1, tint: a.color ? needColour(a.color) : el.builtin ? el.tint : null, flip: false, user: true }; if (soft) { const at = sp.items.findIndex(i => i.kind === 'photo'); sp.items.splice(at < 0 ? sp.items.length : at, 0, it); } else sp.items.push(it); }   // leaves sit under the photos
       show(L2[0]); if (L2.length === 1) S.sel = it.id; return L(`${el.name} ${where(L2)}-alli haakide`, `${el.name} added to ${where(L2)}`);
+    },
+    async backdrop(a) {
+      const L2 = sheets(a); if (!L2.length) no('Modalu photos upload maadi.', 'Upload photos first.');
+      S.bdArea = a.side === 'left' ? 'L' : a.side === 'right' ? 'R' : 'F';
+      if (a.remove) { snap(true); L2.forEach(sp => { sp.items = sp.items.filter(i => !i.bdrop); }); show(L2[0]); return L('Backdrop tegedide', 'Backdrop removed'); }
+      if (a.strength && !a.style) { snap(true); const o = { light: .7, 'very light': .45, full: 1 }[a.strength] || .7; L2.forEach(sp => sp.items.forEach(i => { if (i.bdrop) i.opacity = o; })); show(L2[0]); return L('Backdrop light maadide', 'Backdrop strength changed'); }
+      const k = { watercolour: 'wash', watercolor: 'wash', leaves: 'leaf', leaf: 'leaf', boho: 'boho', torn: 'torn', shadow: 'shadow', marble: 'luxe', gold: 'gold', pattern: 'pattern', dark: 'dark', paper: 'paper' }[String(a.style || '').toLowerCase()];
+      const ph = /photo|picture|mine|nimma/.test(String(a.style || '')) && [...S.assets.values()].filter(x => x.group === 'bdpack');
+      const list = BACKDROPS.list.map((b, i) => [b, i]).filter(([b]) => !k || b.kind === k), pick = () => ph && ph.length ? { asset: ph[Math.floor(Math.random() * ph.length)].id } : { bd: list[Math.floor(Math.random() * list.length)][1] };
+      const one = a.same === false ? null : pick(); S.cur = L2[0].sid; Backdrop.put(one || pick(), L2.length > 1 ? L2 : null);
+      if (a.strength) L2.forEach(sp => sp.items.forEach(i => { if (i.bdrop) i.opacity = { light: .7, 'very light': .45, full: 1 }[a.strength] || 1; }));
+      show(L2[0]); return L(`Backdrop haakide (${where(L2)})`, `Backdrop added (${where(L2)})`);
     },
     async box_set(a) {
       const k = a.name ? Frames.findSet(a.name) : Frames.pickSet(a), n = k >= 0 ? Frames.nPhotos(k) : int(a.count) || 4; if (a.name && k < 0) no(`"${esc(a.name)}" box set illa.`, `There is no box set called "${esc(a.name)}".`); if (k < 0) no(`${n} box set illa (2, 3, 4, 5, 6, 9 ide).`, `There is no set of ${n} boxes (2, 3, 4, 5, 6, 9 exist).`); if (a.sheet != null) show(one(a));

@@ -50,6 +50,13 @@ const Assist = (() => {
     if (has(/\b(?:jpg|jpeg|psd|download|export|print)\b/)) return { do: 'export', format: has(/psd/) ? 'psd' : 'jpg', sheet: has(/\bee sheet|this sheet|current/) ? 'current' : sheet ?? 'all' };
     if (has(/^ save\b|\bsave ma+d[iu]/)) return { do: 'save' };
     if (has(/\benglish\b/)) return { do: 'language', value: 'english' }; if (has(/\b(?:kanglish|tanglish)\b/)) return { do: 'language', value: 'kanglish' };
+    if (has(/\b4 ?[x×*] ?6\b/) && !has(/box|place|jaaga/)) return { do: 'design', which: '4x6', sheet };   // premium sheets with four 4 x 6 boxes
+    if (has(/back ?drops?|texture|watercolou?r|leaf shadow|marble|torn paper/) || (has(/background/) && has(/design|style|leaf|ele|hoovu|flower|paper/))) {
+      const style = ['watercolour', 'leaf shadow', 'leaves', 'boho', 'torn', 'marble', 'gold', 'pattern', 'dark', 'paper', 'photo'].find(w => t.includes(w)) || (has(/\b(?:ele|hoovu|flower)\b/) ? 'leaves' : has(/nanna|nimma|my /) ? 'photo' : '');
+      const strength = has(/tumba light|very light|innu light|innoo light/) ? 'very light' : has(/\blight\b|kammi|less/) ? 'light' : has(/\bfull\b|dark|jasti|strong/) ? 'full' : undefined;
+      return { do: 'backdrop', remove: del || undefined, style: style === 'leaf shadow' ? 'shadow' : style || undefined, strength: del ? undefined : strength, side: side || undefined, sheet };
+    }
+    if (put && !del && has(/\b(?:ele|leaf|leaves|hoovu|huvu|flowers?|divider|line design)\b/) && !has(/background|backdrop/)) return { do: 'add_element', kind: has(/divider|line design/) ? 'line' : 'leaf', position: pos, sheet };
     const sz = t.match(/(\d+(?:\.\d+)?) ?[x×*] ?(\d+(?:\.\d+)?)/); if (sz) return { do: 'size', value: `${sz[1]}x${sz[2]}` };
     const nm = raw.match(/album(?:\s+ge)?\s+(?:hesaru|name)\s*(?:is|:|=)?\s*["“]?(.+?)["”]?(?:\s+(?:anta|idu|haku|haki|madu|kodu).*)?$/i); if (nm) return { do: 'rename', name: nm[1] };
     if (del && has(new RegExp(`${SHEET}`)) && !has(new RegExp(PIC)) && !has(/text|title|background|element/)) return { do: 'delete_sheet', sheet: sheet ?? 'current' };
