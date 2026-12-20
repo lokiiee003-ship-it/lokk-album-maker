@@ -410,6 +410,8 @@ function remakeAlbum() {
   if (had) toast('Album hosadaagi maadide', 6000, true);
 }
 function rebuildAll() { S.spreads.forEach((sp, i) => build(sp, i)); }
+/* backdrops stay at the back and fill their page after any rebuild */
+const build0 = build; build = function (sp, i) { const r = build0(sp, i); Backdrop.fix(sp); return r; };
 
 /* ---------- rendering ---------- */
 function sheetEl(sp, i) {
@@ -589,14 +591,24 @@ function renderTabInner() {
     body.querySelectorAll('[data-theme]').forEach(s => s.onclick = () => { S.theme = s.dataset.theme; S.colorMode = 'fixed'; renderTab(); });
     body.querySelectorAll('[data-sheetcol]').forEach(s => s.onclick = () => { const sp = curSp(); snap(true); sp.accent = s.dataset.sheetcol; renderAll(); });
   } else if (S.tab === 'elements') {
-    const list = [...S.assets.values()].filter(a => a.builtin || a.group === 'element');
-    body.innerHTML = `<div class="btnrow"><button class="primary" id="upEl">+ Add PNG / SVG / PSD</button><button id="psdSheet">+ PSD on this sheet</button></div>
-      <p class="hint">Click = current sheet-ge add. PSD haakidre adara prati layer ondu element aagutte. Nimma elements ee computer-alle save aagutte.</p>
-      <div class="assets">${list.map(a => `<div class="asset" draggable="true" data-asset="${a.id}" title="${a.name}" style="background-image:url(&quot;${a.url}&quot;)${a.builtin ? ';filter:brightness(0) saturate(100%)' : ''}">${a.builtin ? '' : `<button class="x" data-delasset="${a.id}">×</button>`}</div>`).join('')}</div>`;
-    $('#upEl').onclick = () => $('#fileElem').click();
-    $('#psdSheet').onclick = () => $('#filePsdSheet').click();
-    body.querySelectorAll('[data-asset]').forEach(el => el.onclick = e => { if (e.target.dataset.delasset) return; addArt(el.dataset.asset); });
-    body.querySelectorAll('[data-delasset]').forEach(b => b.onclick = async () => { await DB.del('assets', b.dataset.delasset); S.assets.delete(b.dataset.delasset); renderTab(); });
+    const et = S.elTab || 'el', seg = `<div class="seg etabs">${[['el', 'Elements'], ['box', L('Boxes / Layouts', 'Boxes / Layouts')], ['bd', 'Backdrops']].map(([k, l]) => `<button class="${et === k ? 'on' : ''}" data-etab="${k}">${l}</button>`).join('')}</div>`;
+    if (et === 'box') { body.innerHTML = seg + Frames.panel(); Frames.bind(body); }
+    else if (et === 'bd') { body.innerHTML = seg + Backdrop.panel(); Backdrop.bind(body); }
+    else {
+      const all = [...S.assets.values()].filter(a => a.builtin || a.group === 'element' || a.group === 'own' || a.group === 'pack'), ek = S.elKind || '';
+      const kinds = [['', L('Ella', 'All')], ['leaf', L('Ele / hoovu', 'Leaves / flowers')], ['line', L('Line / divider', 'Lines / dividers')], ['icon', 'Icons'], ['mine', L('Nanna uploads', 'My uploads')]];
+      const kindOf = a => a.builtin ? 'icon' : a.group === 'element' ? 'mine' : a.kind || 'leaf', list = all.filter(a => !ek || kindOf(a) === ek);
+      body.innerHTML = `${seg}<div class="btnrow"><button class="primary" id="upEl">+ Add PNG / SVG / PSD</button><button id="psdSheet">+ PSD on this sheet</button></div>
+      <p class="hint">${L('Click = current sheet-ge add. Aamele corner eLedu yaava size beku adakke maadi. PSD haakidre adara prati layer ondu element aagutte.', 'Click to add to the sheet, then drag a corner to any size. A PSD adds each layer as an element.')}</p>
+      <div class="chips echips">${kinds.map(([k, l]) => { const n = all.filter(a => !k || kindOf(a) === k).length; return n ? `<button class="fchip${ek === k ? ' on' : ''}" data-ek="${k}">${l} (${n})</button>` : ''; }).join('')}</div>
+      <div class="assets">${list.map(a => `<div class="asset${a.builtin ? '' : ' big'}" draggable="true" data-asset="${a.id}" title="${a.name}" ${a.builtin ? `><img src="${a.url}" alt="">` : `style="background-image:url(&quot;${a.tu || a.url}&quot;)">`}${a.group === 'element' ? `<button class="x" data-delasset="${a.id}">×</button>` : ''}</div>`).join('')}</div>`;
+      $('#upEl').onclick = () => $('#fileElem').click();
+      $('#psdSheet').onclick = () => $('#filePsdSheet').click();
+      body.querySelectorAll('[data-ek]').forEach(b => b.onclick = () => { S.elKind = b.dataset.ek; renderTab(); });
+      body.querySelectorAll('[data-asset]').forEach(el => el.onclick = e => { if (e.target.dataset.delasset) return; addArt(el.dataset.asset); });
+      body.querySelectorAll('[data-delasset]').forEach(b => b.onclick = async () => { await DB.del('assets', b.dataset.delasset); S.assets.delete(b.dataset.delasset); renderTab(); });
+    }
+    body.querySelectorAll('[data-etab]').forEach(b => b.onclick = () => { S.elTab = b.dataset.etab; renderTab(); });
   } else if (S.tab === 'text') {
     body.innerHTML = `<p class="hint">Style click maadi = current sheet-ge text add. Aamele right side-alli text, font, colour change maadi.</p>
       <div class="presets">${Object.entries(TEXT_PRESETS).map(([k, p]) => `<button data-preset="${k}" style="font-family:'${p.font}';font-weight:${p.weight || 400};font-style:${p.italic ? 'italic' : 'normal'};letter-spacing:${(p.spacing || 0)}em;${p.upper ? 'text-transform:uppercase;' : ''}${p.fillOpacity === 0 ? 'color:transparent;-webkit-text-stroke:1px #444;' : ''}">${p.text.split('\n')[0]}</button>`).join('')}</div>`;
@@ -732,8 +744,12 @@ const row = (label, html) => `<label class="row"><span>${label}</span>${html}</l
 const DEF = { zoom: 1, border: 0, shadow: 0, fade: 0, blur: 0, rot: 0, opacity: 1, spacing: 0, lh: 1.15, stroke: 0, fillOpacity: 1 };
 const r3 = v => Math.round(v * 1000) / 1000;
 /* slider + exact number + reset */
-const num = (k, v, min, max, step) => `<span class="rng"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}">` +
+const num = (k, v, min, max, step) => `<span class="rng"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}" style="--p:${Math.max(0, Math.min(100, ((v ?? min) - min) / (max - min) * 100))}%">` +
   `<input type="number" class="val" data-k="${k}" data-t="num" step="${step}" value="${r3(v)}"><button class="rs" data-reset="${k}" title="Reset">↺</button></span>`;
+/* the red fill of a slider follows the knob */
+const fillRange = r => r.style.setProperty('--p', ((r.value - r.min) / ((r.max - r.min) || 1) * 100) + '%');
+document.addEventListener('input', e => { if (e.target.type === 'range') fillRange(e.target); }, true);
+new MutationObserver(() => document.querySelectorAll('input[type=range]').forEach(fillRange)).observe(document.body, { childList: true, subtree: true });
 const posRows = it => row('X · Y (in)', `<span class="pair"><input type="number" data-k="x" data-t="num" step="0.05" value="${r3(it.x)}"><input type="number" data-k="y" data-t="num" step="0.05" value="${r3(it.y)}"></span>`) +
   (it.kind === 'text' ? '' : row('W · H (in)', `<span class="pair"><input type="number" data-k="w" data-t="num" step="0.05" min="0.1" value="${r3(it.w)}"><input type="number" data-k="h" data-t="num" step="0.05" min="0.1" value="${r3(it.h)}"></span>`)) +
   row('Size', `<div class="seg"><button class="small" data-do="smaller">− Smaller</button><button class="small" data-do="bigger">+ Bigger</button></div>`);
@@ -818,7 +834,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       <h3>Add to this sheet</h3>
       <div class="btnrow"><button data-do="addtext">Text</button><button data-do="addframe">Empty photo frame</button><button data-do="addblock">Colour block</button><button data-do="addpsd">PSD file</button></div>
       <div class="btnrow"><button data-do="fitsheet">⟳ Fit layout to photos</button>${sp.items.some(i => i.fix) ? `<button data-do="unfix">${L('Decoration edit maadi', 'Edit the decoration')}</button>` : ''}</div>
-      ${Frames.panel()}
+      <div class="btnrow"><button data-do="gobox">▦ Box sets / Layouts</button><button data-do="gobd">🖼 Backdrops</button></div>
       ${pagePanel(sp)}
       <div class="kbd">Click = select · Drag = move · Corner = size · Red dot = rotate<br>Photo double-click = crop (drag photo inside, mouse wheel = zoom)<br>Delete = remove · Ctrl+D = duplicate · Arrows = nudge · Ctrl+Z = undo</div>`;
   } else if (it.kind === 'photo') {
@@ -839,7 +855,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       ${row('Fade (white)', num('fade', it.fade, 0, .9, .02))}
       ${row('Blur', num('blur', it.blur, 0, H * .05, .002))}
       ${row('Lock (drag = crop)', `<input type="checkbox" data-k="lock" data-t="bool"${it.lock ? ' checked' : ''}>`)}
-      ${common(it)}${arrange}${Frames.panel()}`;
+      ${common(it)}${arrange}`;
   } else if (it.kind === 'text') {
     el.innerHTML = `<h3>Text</h3><textarea data-k="text" data-t="str">${it.text.replace(/</g, '&lt;')}</textarea>
       ${row('Style', `<select data-preset-apply><option value="">— apply a style —</option>${Object.entries(TEXT_PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}</select>`)}
@@ -949,6 +965,7 @@ $('#props').addEventListener('click', e => {
   }
   if (d === 'addframe') return addToSheet(photoItem({ x: W * .7, y: H * .25, w: W * .12, h: H * .5 }, null));
   if (d === 'addblock') return addToSheet({ id: uid(), kind: 'block', x: W * .6, y: 0, w: W * .2, h: H * .3, rot: 0, color: '@accent', shape: 'rect', opacity: 1 });
+  if (d === 'gobox' || d === 'gobd') { S.tab = 'elements'; S.elTab = d === 'gobox' ? 'box' : 'bd'; return renderTab(); }
   if (d === 'unfix') { snap(true); sp.items.forEach(i => { delete i.fix; }); drawSheet(sp); renderProps(); return toast(L('Eega flowers, lines, paper ella click maadi badalisabahudu', 'Flowers, lines and paper can now be clicked and changed'), 5000, true); }
   if (d === 'replacefile') return $('#fileReplace').click();
   if (d === 'clearphoto') { snap(true); it.photo = null; syncIds(sp); redrawItem(sp, it); renderProps(); renderTab(); return status(); }
@@ -1334,7 +1351,7 @@ function initTop() {
 async function init() {
   initTop();
   ORNAMENTS.forEach(o => S.assets.set(o.id, o)); PREMIUM_ART.forEach(o => S.assets.set(o.id, o)); BOXSETS.MASKS.forEach(o => S.assets.set(o.id, o));
-  Frames.load(); Sheets.load();
+  Frames.load(); Sheets.load(); Backdrop.load();
   if (await DB.open()) {
     for (const a of (await DB.all('assets')) || []) { if (a.pack && S.assets.has(a.id)) continue; a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }
     const own = new Set(S.templates.map(t => t.id)); S.templates = [...((await DB.all('templates')) || []).filter(t => !own.has(t.id)), ...S.templates];

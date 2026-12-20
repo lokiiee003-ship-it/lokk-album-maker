@@ -273,3 +273,27 @@ button, .top label { white-space: nowrap; }
 .frames.shs .frm.wide { grid-column: 1 / -1; }
 .sets .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .sets .bxg button svg { overflow: hidden; }
+/* sliders: thin and long, filled up to the knob, small number + reset */
+input[type=range] { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; --p: 0%; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(var(--red), var(--red)) 0 / var(--p) 100% no-repeat, #4a4a4a; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; border: 2px solid var(--red); box-shadow: 0 1px 3px #0008; }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 4px; background: #4a4a4a; }
+input[type=range]::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--red); }
+input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50%; background: #fff; border: 2px solid var(--red); }
+.right .row:has(.rng) { flex-wrap: wrap; row-gap: 0; margin: 4px 0 6px; }
+.right .row:has(.rng) > span:first-child { flex: 1 1 auto; }
+.right .row .rng { display: contents; }
+.right .row .rng input[type=range] { order: 5; flex: 0 0 100%; width: 100%; }
+.rng .val { width: 52px; padding: 1px 4px; font-size: 12px; height: 22px; flex: 0 0 auto; }
+.rng .rs { padding: 0 5px; font-size: 11px; height: 22px; line-height: 1; flex: 0 0 auto; }
+.etabs { display: flex; margin-bottom: 8px; } .etabs button { flex: 1; padding: 6px 4px; font-size: 12px; }
+.btabs { display: flex; margin-bottom: 8px; } .btabs button { flex: 1; font-size: 11px; padding: 4px 2px; }
+.echips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.asset.big { background-size: 88%; background-color: #fff; }
+.boxall .bxg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.left .frames.lays { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; }
+.bdg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.bdc { padding: 3px; display: flex; flex-direction: column; gap: 3px; font-size: 10px; }
+.bdc img, .bdc > span { width: 100%; display: block; border-radius: 3px; background: #fff center/cover; object-fit: cover; }
+.bdc i { font-style: normal; color: var(--muted, #999); }
+.asset > img { width: 70%; height: 70%; margin: 15%; object-fit: contain; filter: brightness(0); pointer-events: none; }

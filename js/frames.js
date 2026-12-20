@@ -7,7 +7,7 @@ const Frames = (() => {
     if (o) { o.frames.push(...p.frames); Object.assign(o.assets, p.assets); } else l.push({ ...p, name: nm });
     return l;
   }, []);
-  let filter = 0, open = localStorage.getItem('lokk-layouts') !== '0';
+  let filter = 0;
   const slots = f => f.items.filter(i => i.kind === 'photo').length;
 
   function load() {
@@ -19,21 +19,26 @@ const Frames = (() => {
     }
   }
 
+  /* Box sets, single boxes and layouts: one card with three tabs (Elements tab) */
   function panel() {
-    const pk = packs[0], ns = pk ? [...new Set(pk.frames.map(slots))].sort((a, b) => a - b) : [];
-    if (pk && filter !== 0 && !ns.includes(filter - 1)) filter = 0;
-    const si = selItem(); return (si && si.bset != null ? '' : sets()) + boxes() + (pk ? `<details class="card lays"${open ? ' open' : ''}><summary><b>Layouts</b> <span class="tag">${pk.frames.length}</span></summary><p class="hint">Layout click maadi = sheet mele barutte. ✓ maadida photos athava sheet-alli select maadida photo adralli kutkollutte.</p>
-        <div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-ffil="0">Ella</button>${ns.map(n => `<button class="small${filter === n + 1 ? ' on' : ''}" data-ffil="${n + 1}">${n ? n + ' photo' : 'Text / art'}</button>`).join('')}</div>
-        <div class="frames">${pk.frames.filter(f => !filter || slots(f) === filter - 1).map(f => `<button class="frm" data-frame="${f.id}" title="${f.name}"><img src="${f.pv}" alt=""><span>${f.name}</span></button>`).join('')}</div></details>` : '');
+    const pk = packs[0], t = S.boxTab || 'sets', n = { sets: SETS.length, boxes: BOX.length, lays: pk ? pk.frames.length : 0 };
+    const tabs = `<div class="seg btabs">${[['sets', 'Box sets'], ['boxes', L('Single box', 'Single boxes')], ['lays', 'Layouts']].filter(([k]) => n[k]).map(([k, l]) => `<button class="small${t === k ? ' on' : ''}" data-btab="${k}">${l} <span class="tag">${n[k]}</span></button>`).join('')}</div>`;
+    return `<div class="boxall">${tabs}${t === 'boxes' ? boxes() : t === 'lays' && pk ? lays(pk) : sets()}</div>`;
   }
+  function lays(pk) {
+    const ns = [...new Set(pk.frames.map(slots))].sort((a, b) => a - b);
+    if (filter !== 0 && !ns.includes(filter - 1)) filter = 0;
+    return `<p class="hint">${L('Layout click maadi = sheet mele barutte. ✓ maadida photos athava sheet-alli select maadida photo adralli kutkollutte.', 'Click a layout to put it on the sheet. Ticked photos, or the selected photo, go into it.')}</p>
+        <div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-ffil="0">${L('Ella', 'All')}</button>${ns.map(n => `<button class="small${filter === n + 1 ? ' on' : ''}" data-ffil="${n + 1}">${n ? n + ' photo' : 'Text / art'}</button>`).join('')}</div>
+        <div class="frames lays">${pk.frames.filter(f => !filter || slots(f) === filter - 1).map(f => `<button class="frm" data-frame="${f.id}" title="${f.name}"><img src="${f.pv}" alt=""><span>${f.name}</span></button>`).join('')}</div>`;
+  }
+  const again = () => { renderTab(); renderProps(); };
   function bind(body) {
-    const x = body.querySelector('.bxs:not(.sets)'); if (x) x.ontoggle = () => { S.boxOpen = x.open; };
-    const y = body.querySelector('.sets'); if (y) y.ontoggle = () => { S.setOpen = y.open; };
+    body.querySelectorAll('[data-btab]').forEach(b => b.onclick = () => { S.boxTab = b.dataset.btab; renderTab(); });
     body.querySelectorAll('[data-set]').forEach(b => b.onclick = () => addSet(+b.dataset.set));
     body.querySelectorAll('[data-bo]').forEach(b => b.onclick = () => setOpt(b.dataset.bo, b.dataset.bv));
     body.querySelectorAll('[data-box]').forEach(b => b.onclick = () => addBox(+b.dataset.box));
-    const d = body.querySelector('.lays'); if (!d) return; d.ontoggle = () => { open = d.open; localStorage.setItem('lokk-layouts', open ? '1' : '0'); };
-    body.querySelectorAll('[data-ffil]').forEach(b => b.onclick = () => { filter = +b.dataset.ffil; renderProps(); });
+    body.querySelectorAll('[data-ffil]').forEach(b => b.onclick = () => { filter = +b.dataset.ffil; renderTab(); });
     body.querySelectorAll('[data-frame]').forEach(b => b.onclick = () => add(b.dataset.frame));
   }
 
@@ -126,7 +131,7 @@ const Frames = (() => {
   const pageBox = k => ({ x: S.size.W * PB[k][0], y: 0, w: S.size.W * PB[k][1], h: S.size.H });
   function props(sp, it) {
     const ms = of(sp, it); if (!ms.length) return ''; const b = local(ms).box, { W, H } = S.size;
-    return (it.bset != null ? sets() : '') + `<h3>Layout</h3>
+    return (it.bset != null ? `<h3>Box set</h3>${opts()}<p class="hint">${L('Bere set beku andre: Elements → Box sets-alli click maadi.', 'For another set: click one in Elements → Box sets.')}</p>` : '') + `<h3>Layout</h3>
       ${row('Width (in)', gnum('w', b.w, W))}${row('Height (in)', gnum('h', b.h, H))}
       <label class="row"><span>${L('Width + height ottige', 'Keep the shape')}</span><input type="checkbox" data-glock${S.glock ? ' checked' : ''}></label>
       <div class="btnrow"><button data-g="fit">${L('Photo cut illade fit maadi', 'Fit to photo (no cut)')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div>
@@ -148,7 +153,7 @@ const Frames = (() => {
   const boxOf = b => { const { W, H } = S.size, h = b[5] * H; return { x: b[2] * W, y: b[3] * H, w: b[4] ? b[4] * W : h, h }; };
   function boxes() {
     const { W, H } = S.size;
-    return `<details class="card bxs"${S.boxOpen === false ? '' : ' open'}><summary><b>Single boxes</b> <span class="tag">${BOX.length}</span></summary><p class="hint">${L('Click = box sheet mele. ✓ photo athava select maadida photo adralli kutkollutte.', 'Click to put a box on the sheet. A ticked or selected photo goes into it.')}</p><div class="bxg">${BOX.map((b, i) => { const r = boxOf(b); return `<button data-box="${i}" title="${L(b[0], b[1])}"><svg viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/><path transform="translate(${r.x} ${r.y})" d="${Render.shapePath(b[6] || 'rect', r.w, r.h)}" fill="#e11d2e"/><path d="M${W / 2} 0V${H}" stroke="#999" stroke-width="${W / 300}"/></svg><span>${L(b[0], b[1])}</span></button>`; }).join('')}</div></details>`;
+    return `<p class="hint">${L('Click = box sheet mele. ✓ photo athava select maadida photo adralli kutkollutte.', 'Click to put a box on the sheet. A ticked or selected photo goes into it.')}</p><div class="bxg">${BOX.map((b, i) => { const r = boxOf(b); return `<button data-box="${i}" title="${L(b[0], b[1])}"><svg viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/><path transform="translate(${r.x} ${r.y})" d="${Render.shapePath(b[6] || 'rect', r.w, r.h)}" fill="#e11d2e"/><path d="M${W / 2} 0V${H}" stroke="#999" stroke-width="${W / 300}"/></svg><span>${L(b[0], b[1])}</span></button>`; }).join('')}</div>`;
   }
   /* ---------- box sets: several plain boxes for one page or the whole sheet, with or without stroke and space ---------- */
   const row_ = (b, fr, g) => { const t = fr.reduce((a, x) => a + x, 0), w = b.w - g * (fr.length - 1); let x = b.x; return fr.map(f => { const c = { x, y: b.y, w: w * f / t, h: b.h }; x += c.w + g; return c; }); };
@@ -193,10 +198,14 @@ const Frames = (() => {
   const pen = () => BO.stroke ? { border: S.size.H * .007, borderColor: BO.stroke } : { border: 0 };
   function sets() {
     const { W, H } = S.size, ac = curSp() ? curSp().accent : S.theme, seg = (k, l) => `<div class="seg">${l.map(([v, n]) => `<button class="small${BO[k] === v ? ' on' : ''}" data-bo="${k}" data-bv="${v}">${n}</button>`).join('')}</div>`, it = selItem();
-    return `<details class="card bxs sets"${S.setOpen === false ? '' : ' open'}><summary><b>Box sets</b> <span class="tag">${SETS.length}</span></summary><p class="hint">${it && it.bset != null ? L('Bere set click maadidre ide photos adralli barutte.', 'Click another set to move the same photos into it.') : L('Photos ✓ maadi, set click maadi. Photo illade idre khaali boxes barutte.', 'Tick photos, then click a set. Without photos you get empty boxes.')}</p>
-      ${seg('side', [['L', 'Left side'], ['R', 'Right side'], ['F', 'Full sheet']])}${seg('gap', [[true, L('Space ide', 'With space')], [false, L('Space illa', 'No space')]])}${seg('stroke', [['', L('Stroke illa', 'No stroke')], ['#ffffff', 'White'], ['#111111', 'Black'], ['#b8893b', 'Gold']])}
+    return `<div class="sets"><p class="hint">${it && it.bset != null ? L('Bere set click maadidre ide photos adralli barutte.', 'Click another set to move the same photos into it.') : L('Photos ✓ maadi, set click maadi. Photo illade idre khaali boxes barutte.', 'Tick photos, then click a set. Without photos you get empty boxes.')}</p>
+      ${opts()}
       <div class="chips">${BOXSETS.kinds.map(([k, kn, en]) => `<button class="fchip${BO.kind === k ? ' on' : ''}" data-bo="kind" data-bv="${k}">${L(kn, en)} (${k ? SETS.filter(s => s[2] === k).length : SETS.length})</button>`).join('')}</div>
-      <div class="bxg">${SETS.map((b, i) => [b, i]).filter(([b]) => !BO.kind || b[2] === BO.kind).map(([b, i]) => `<button data-set="${i}" class="${it && it.bset === i ? 'on' : ''}" title="${L(b[0], b[1])} · ${nPhotos(i)} photo">${thumb(i, ac)}<span>${L(b[0], b[1])}</span></button>`).join('')}</div></details>`;
+      <div class="bxg">${SETS.map((b, i) => [b, i]).filter(([b]) => !BO.kind || b[2] === BO.kind).map(([b, i]) => `<button data-set="${i}" class="${it && it.bset === i ? 'on' : ''}" title="${L(b[0], b[1])} · ${nPhotos(i)} photo">${thumb(i, ac)}<span>${L(b[0], b[1])}</span></button>`).join('')}</div></div>`;
+  }
+  function opts() {
+    const seg = (k, l) => `<div class="seg">${l.map(([v, n]) => `<button class="small${BO[k] === v ? ' on' : ''}" data-bo="${k}" data-bv="${v}">${n}</button>`).join('')}</div>`;
+    return `<div class="sets">${seg('side', [['L', 'Left side'], ['R', 'Right side'], ['F', 'Full sheet']])}${seg('gap', [[true, L('Space ide', 'With space')], [false, L('Space illa', 'No space')]])}${seg('stroke', [['', L('Stroke illa', 'No stroke')], ['#ffffff', 'White'], ['#111111', 'Black'], ['#b8893b', 'Gold']])}</div>`;
   }
   function addSet(k) {
     let sp = curSp(); snap(true); if (!sp) { sp = { sid: uid(), ids: [], design: 'blank', v: 0, accent: S.theme, bg: '#ffffff', items: [] }; S.spreads.push(sp); }
@@ -218,9 +227,9 @@ const Frames = (() => {
     const e = P.filter(i => i.photo == null).length; toast(`"${L(SETS[k][0], SETS[k][1])}" ${L('bantu', 'added')}` + (e ? ` · ${e} ${L('box khaali: Photos tab-alli photo click maadi', 'empty: click photos in the Photos tab')}` : ''), 5000, true); return P.length;
   }
   function setOpt(k, v) {
-    BO[k] = k === 'gap' ? v === 'true' : v; if (k === 'kind') { renderProps(); return; } const it = selItem(), sp = curSp();
-    if (!it || it.bset == null) return renderProps();
-    if (k === 'stroke') { snap(true); of(sp, it).forEach(i => { if (i.kind === 'photo' && !i.mask && !i.shadow) Object.assign(i, pen()); }); drawSheet(sp); return renderProps(); }
+    BO[k] = k === 'gap' ? v === 'true' : v; if (k === 'kind') return renderTab(); const it = selItem(), sp = curSp();
+    if (!it || it.bset == null) return again();
+    if (k === 'stroke') { snap(true); of(sp, it).forEach(i => { if (i.kind === 'photo' && !i.mask && !i.shadow) Object.assign(i, pen()); }); drawSheet(sp); return again(); }
     addSet(it.bset);
   }
   /* a set by its name, or the longest name inside some words */

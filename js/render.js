@@ -1,3 +1,5 @@
+/* the picture of an art item: a drawn backdrop is made for the item's own shape, so it never stretches */
+const artOf = it => it.bd != null && typeof BACKDROPS !== 'undefined' ? BACKDROPS.asset(it.bd, it.w / it.h) : S.assets.get(it.asset);
 /* Drawing sheets: SVG for the on-screen editor, canvas for print export.
    Both use the same shape paths and crop maths so the export matches the screen. */
 const Render = (() => {
@@ -84,10 +86,10 @@ const Render = (() => {
       lines.forEach((l, i) => { s += `<tspan x="${ax}" y="${baseline(it, i)}">${esc(l) || ' '}</tspan>`; });
       s += `</text>`;
     } else if (it.kind === 'art') {
-      const a = S.assets.get(it.asset);
+      const a = artOf(it);
       if (a) {
         if (it.tint) s += `<filter id="${id}a" color-interpolation-filters="sRGB"><feFlood flood-color="${col(it.tint, sp)}"/><feComposite in2="SourceGraphic" operator="in"/></filter>`;
-        s += `<image href="${a.tu || a.url}" width="${w}" height="${h}" preserveAspectRatio="none"${it.flip ? ` transform="translate(${w} 0) scale(-1 1)"` : ''}${it.tint ? ` filter="url(#${id}a)"` : ''}/>`;
+        s += `<image href="${a.tu || a.url}" width="${w}" height="${h}" preserveAspectRatio="${it.cover ? 'xMidYMid slice' : 'none'}"${it.flip ? ` transform="translate(${w} 0) scale(-1 1)"` : ''}${it.tint ? ` filter="url(#${id}a)"` : ''}/>`;
       }
     }
     return s + '</g>';
@@ -179,10 +181,11 @@ const Render = (() => {
         ctx.save(); ctx.globalAlpha *= it.fillOpacity ?? 1; ctx.fillStyle = col(it.color, sp); if (it.stroke) ctx.shadowColor = 'transparent'; ctx.fillText(l, ax, y); ctx.restore();
       });
     } else if (it.kind === 'art') {
-      const a = S.assets.get(it.asset);
+      const a = artOf(it);
       if (a) {
         const im = await loadImage(a.url), tmp = canvas(w, h), t = tmp.getContext('2d');
-        t.drawImage(im, 0, 0, w, h);
+        if (it.cover) { const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k = Math.max(w / iw, h / ih), sw = w / k, sh = h / k; t.drawImage(im, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, w, h); }
+        else t.drawImage(im, 0, 0, w, h);
         if (it.tint) { t.globalCompositeOperation = 'source-in'; t.fillStyle = col(it.tint, sp); t.fillRect(0, 0, w, h); }
         if (it.flip) { ctx.translate(w, 0); ctx.scale(-1, 1); }
         ctx.drawImage(tmp, 0, 0);
