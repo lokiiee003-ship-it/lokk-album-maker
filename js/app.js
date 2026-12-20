@@ -129,14 +129,14 @@ const Project = (() => {
     S.photos = pr.photos.map((m, i) => {
       const r = m && byId.get(m.id);
       if (!r) return { id: i, removed: true };
-      return { ...m, file: r.file, thumbBlob: r.thumb, thumb: URL.createObjectURL(r.thumb), saved: true };
+      return { ...m, name: cleanName(m.name), file: r.file, thumbBlob: r.thumb, thumb: URL.createObjectURL(r.thumb), saved: true };
     });
     Object.assign(S, { size: pr.size, per: pr.per, sort: pr.sort, colorMode: pr.colorMode, theme: pr.theme, exportDpi: pr.exportDpi || '300',
       spreads: pr.spreads, sel: null, crop: false, swap: null, folders: pr.folders || [], fview: '', people: pr.people || [], peopleOn: pr.peopleOn !== false, pick: new Set() }); People.touch();
     S.spreads.forEach(sp => sp.items.forEach(it => { if (it.photo != null && (!S.photos[it.photo] || S.photos[it.photo].removed)) it.photo = null; }));
     S.cur = S.spreads[0] ? S.spreads[0].sid : null;
     UID = Math.max(UID, pr.uid || 1);
-    id = pr.id; name = pr.name;
+    id = pr.id; name = cleanName(pr.name);
     hist.undo = []; hist.redo = [];
     localStorage.setItem('lokk-last-project', id);
     $('#projName').value = name; $('#size').value = S.size.key; $('#dpi').value = S.exportDpi;
@@ -175,7 +175,7 @@ async function addFiles(list, opts = {}) {
       const hst = Color.histogram(sm.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, sm.width, sm.height));
       const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
       const id = S.photos.length;
-      S.photos.push({ id, file: f, name: f.name, lm: f.lastModified, w, h, ar: w / h, thumb: URL.createObjectURL(blob), thumbBlob: blob, hist: hst });
+      S.photos.push({ id, file: f, name: cleanName(f.name), lm: f.lastModified, w, h, ar: w / h, thumb: URL.createObjectURL(blob), thumbBlob: blob, hist: hst });
       added.push(id);
     } catch (e) { skipped.push(f.name); }
   }
@@ -453,8 +453,9 @@ function sheetEl(sp, i) {
 function renderMain() {
   if (!S.spreads.length) {
     main.innerHTML = `<div class="drop"><div class="big">Photos illi drop maadi</div><p>Upload maadida takshana layout mattu photos-ge match aago colour jothe sheets ready aagutte.</p>
-      <button class="primary" onclick="$('#filePhotos').click()">Choose photos</button>
-      ${livePhotos().length ? '<p><button onclick="remakeAlbum()">Make sheets from library photos</button></p>' : ''}</div>`;
+      <button class="primary" id="dropPick">Choose photos</button>
+      ${livePhotos().length ? '<p><button id="dropMake">Make sheets from library photos</button></p>' : ''}</div>`;
+    $('#dropPick').onclick = () => $('#filePhotos').click(); const dm = $('#dropMake'); if (dm) dm.onclick = () => remakeAlbum();
     return;
   }
   const top = main.scrollTop;
@@ -1384,8 +1385,8 @@ async function init() {
   ORNAMENTS.forEach(o => S.assets.set(o.id, o)); PREMIUM_ART.forEach(o => S.assets.set(o.id, o)); BOXSETS.MASKS.forEach(o => S.assets.set(o.id, o));
   Frames.load(); Sheets.load(); Backdrop.load();
   if (await DB.open()) {
-    for (const a of (await DB.all('assets')) || []) { if (a.pack && S.assets.has(a.id)) continue; a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }
-    const own = new Set(S.templates.map(t => t.id)); S.templates = [...((await DB.all('templates')) || []).filter(t => !own.has(t.id)), ...S.templates];
+    for (const a of (await DB.all('assets')) || []) { if (a.pack && S.assets.has(a.id)) continue; a.name = cleanName(a.name); a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }
+    const own = new Set(S.templates.map(t => t.id)); S.templates = [...((await DB.all('templates')) || []).filter(t => !own.has(t.id)).map(t => Object.assign(t, { name: cleanName(t.name) })), ...S.templates];
   }
   renderAll();
   const last = localStorage.getItem('lokk-last-project');

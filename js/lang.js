@@ -1,5 +1,7 @@
 /* Interface language: Kanglish (default) or English. New code picks with L('kanglish', 'english').
    Older fixed texts are swapped on screen from the list below; {} stands for any part (a number, a name). */
+/* names from files and saved albums never carry markup into the page */
+const cleanName = s => String(s ?? '').replace(/[<>"'`&\\]/g, '_').replace(/[\u0000-\u001f]/g, '').slice(0, 140);
 const Lang = (() => {
   const LIST = [
     ['Photos illi drop maadi', 'Drop photos here'],

@@ -1,0 +1,13 @@
+LOKK Album Maker
+Copyright (c) 2026 LOKK DIGITAL. All rights reserved.
+
+This software, its designs, layouts, drawn backdrops, drawn elements, text styles and texts
+are the property of LOKK DIGITAL. You may use the tool at its official website.
+You may NOT copy, re-host, re-publish, sell, modify, or make other works from this code or
+its designs, in whole or in part, without written permission from LOKK DIGITAL.
+
+Parts made by others keep their own licences and are not covered above:
+  - lib/ag-psd.js            MIT licence (see lib/ag-psd-LICENSE.txt)
+  - faces/face-api.js        MIT licence (see faces/LICENSE)
+  - fonts in fonts.css and fonts2.css   SIL Open Font License 1.1 (Google Fonts)
+  - images in assets/el and assets/bd   belong to their original artists

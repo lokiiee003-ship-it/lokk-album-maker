@@ -173,7 +173,7 @@ const Assist = (() => {
   const safe = s => String(s).replace(/&(?!lt;|amp;)/g, '&amp;').replace(/</g, '&lt;');
   function line(who, html, cls = '') { const o = $('#cmdOut'), d = document.createElement('div'); d.className = 'msg ' + who + (cls ? ' ' + cls : ''); d.innerHTML = html; o.append(d); while (o.children.length > 40) o.firstChild.remove(); o.scrollTop = o.scrollHeight; return d; }
   const say = (t, cls) => line('bot', safe(t), cls);
-  const report = r => r.out.map(o => `<span class="${o.ok ? 'ok' : 'bad'}">${o.ok ? '✓' : '!'} ${o.msg}</span>`).join('');
+  const report = r => r.out.map(o => `<span class="${o.ok ? 'ok' : 'bad'}">${o.ok ? '✓' : '!'} ${safe(o.msg)}</span>`).join('');
   let busy = false;
   async function handle(raw) {
     if (busy) return; busy = true; S.hlWait = null; const f = $('#cmd'); f.classList.add('busy'); line('me', safe(raw));

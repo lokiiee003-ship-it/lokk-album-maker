@@ -130,7 +130,7 @@ const IO = (() => {
   const toBlob = c => new Promise(r => c.toBlob(r, 'image/png'));
 
   async function saveAsset(c, name, group) {
-    const blob = await toBlob(c), a = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, group, blob, w: c.width, h: c.height };
+    const blob = await toBlob(c), a = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: cleanName(name), group, blob, w: c.width, h: c.height };
     await DB.put('assets', a);
     a.url = URL.createObjectURL(blob);
     S.assets.set(a.id, a);
@@ -182,7 +182,7 @@ const IO = (() => {
       const x = l.left / psd.width * tw, y = l.top / psd.height * th, w = l.canvas.width / psd.width * tw, h = l.canvas.height / psd.height * th;
       if (slot) { pc.fillStyle = '#b9b9b9'; pc.fillRect(x, y, w, h); } else pc.drawImage(l.canvas, x, y, w, h);
     }
-    const t = { id: 't' + Date.now().toString(36), name: file.name.replace(/\.psd$/i, ''), aspect: psd.width / psd.height, items, preview: pv.toDataURL('image/jpeg', .7) };
+    const t = { id: 't' + Date.now().toString(36), name: cleanName(file.name.replace(/\.psd$/i, '')), aspect: psd.width / psd.height, items, preview: pv.toDataURL('image/jpeg', .7) };
     await DB.put('templates', t);
     S.templates.push(t);
     return t;
@@ -199,7 +199,7 @@ const IO = (() => {
     const bmp = await createImageBitmap(file), c = Render.canvas(bmp.width, bmp.height);
     c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
     if (/svg/.test(file.type)) {
-      const a = { id: 'a' + Date.now().toString(36), name: file.name, group: 'element', blob: file, w: c.width, h: c.height };
+      const a = { id: 'a' + Date.now().toString(36), name: cleanName(file.name), group: 'element', blob: file, w: c.width, h: c.height };
       await DB.put('assets', a); a.url = URL.createObjectURL(file); S.assets.set(a.id, a); return a;
     }
     return saveAsset(c, file.name, 'element');
