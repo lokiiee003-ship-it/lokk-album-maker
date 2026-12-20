@@ -164,3 +164,20 @@ button.big { width: 100%; padding: 9px; font-size: 14px; margin-bottom: 8px; }
 .frames.shs { grid-template-columns: 1fr; max-height: 460px; overflow: auto; padding-right: 4px; }
 .shs .frm img { height: auto; border-radius: 2px; }
 .frm.on { border-color: var(--red); }
+
+/* steps, designs with your photos, assistant choices */
+#step { position: sticky; bottom: 0; margin-top: auto; padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--line); z-index: 2; }
+#step[hidden], #choices[hidden] { display: none; }
+#step button { margin: 0; }
+.picked { background: #12331f; border: 1px solid #16a34a; border-radius: 8px; padding: 8px; margin-bottom: 10px; font-size: 12px; }
+.picked .istrip { margin: 6px 0 0; }
+.picked .istrip img { height: 38px; }
+.shs .frm .ipv, .cho .ipv { display: block; width: 100%; margin: 0; border-radius: 2px; }
+.frames.shs { max-height: max(460px, calc(100vh - 330px)); }
+.chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+.chips button { flex: 0 0 auto; }
+#choices { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; }
+.cho { flex: 0 0 230px; padding: 4px; font-size: 11px; border: 2px solid #3a3a3a; display: flex; flex-direction: column; gap: 4px; }
+.cho:hover { border-color: #fff6; }
+.cho.on { border-color: var(--red); }
+.chob { display: flex; flex-direction: column; gap: 6px; justify-content: center; flex: 0 0 auto; }

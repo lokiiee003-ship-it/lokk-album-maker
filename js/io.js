@@ -105,7 +105,7 @@ const IO = (() => {
         if (!b) continue;
         const c = Render.canvas(b.w, b.h), ctx = c.getContext('2d');
         ctx.translate(-b.x, -b.y);
-        await Render.drawItem(ctx, sp, it, PPI, res);
+        await Render.drawItem(ctx, sp, it, PPI, { ...res, slots: true });
         children.push({ name: layerName(it), left: b.x, top: b.y, canvas: c });
       }
       const comp = await composite(sp, res);

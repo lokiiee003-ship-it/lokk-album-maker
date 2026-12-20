@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>LOKK Album Maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="fonts.css?v=16">
-<link rel="stylesheet" href="app.css?v=16">
+<link rel="stylesheet" href="fonts.css?v=17">
+<link rel="stylesheet" href="app.css?v=17">
 </head>
 <body>
 <header class="top">
@@ -32,22 +32,28 @@
 <div class="app">
   <aside class="left">
     <nav class="tabs">
-      <button data-tab="photos" class="on">Photos</button>
-      <button data-tab="designs">Designs</button>
-      <button data-tab="elements">Elements</button>
-      <button data-tab="text">Text</button>
+      <button data-tab="photos" class="on">1 Photos</button>
+      <button data-tab="designs">2 Designs</button>
+      <button data-tab="elements">3 Elements</button>
+      <button data-tab="text">4 Text</button>
       <button data-tab="templates">PSD templates</button>
     </nav>
     <div class="tabbody" id="tabbody"></div>
+    <div id="step" hidden></div>
   </aside>
 
   <div class="mid">
     <div class="zoombar"><span class="muted">View</span><button id="vzOut" title="Zoom out">−</button><button id="vzVal" title="Fit width">100%</button><button id="vzIn" title="Zoom in (Ctrl + mouse wheel)">+</button><button id="vzFit">Fit width</button><button id="vzCur" title="Ee sheet screen height-ge">Fit sheet height</button><span class="muted">Ctrl + wheel = zoom · Ctrl + click = many select</span></div>
     <main id="main"></main>
     <form id="cmd" autocomplete="off">
-      <div id="cmdOut" class="muted">✍ Message-alli heli: yaava photos, yaava side, yaava style. Udaharane chips click maadi.</div>
-      <div class="cmdrow"><input id="cmdIn" placeholder='e.g. "ee 3 photo left side round" · "4 pic right side box" · "background photo remove"'><button class="primary">Send ➤</button></div>
+      <div id="cmdOut" class="muted">🤖 Design assistant: yen beku anta heli. Udaharane chips click maadi.</div>
+      <div id="choices" hidden></div>
+      <div class="cmdrow"><input id="cmdIn" placeholder='e.g. "7 pic sheet ready madu" · "ee photo highlight madu" · "ella photos mix madi 10 sheets madu"'><button class="primary">Send ➤</button></div>
       <div class="chips">
+        <button type="button" data-ex="7 pic sheet ready madu">7 pic sheet ready madu</button>
+        <button type="button" data-ex="ee sheet ge 5 different design torsu">5 different design torsu</button>
+        <button type="button" data-ex="ee photo highlight madu">ee photo highlight madu</button>
+        <button type="button" data-ex="ella photos mix madi 10 sheets madu">ella photos mix madi 10 sheets madu</button>
         <button type="button" data-ex="3 photo left side round">3 photo left side round</button>
         <button type="button" data-ex="4 pic right side box">4 pic right side box</button>
         <button type="button" data-ex="left side circle">left side circle</button>
@@ -74,19 +80,20 @@
 <div id="toast"></div>
 
 <script src="lib/ag-psd.js"></script>
-<script src="js/ornaments.js?v=16"></script>
-<script src="js/engine.js?v=16"></script>
-<script src="js/designs.js?v=16"></script>
-<script src="js/render.js?v=16"></script>
-<script src="js/io.js?v=16"></script>
-<script src="frames/lokk01.js?v=16"></script>
-<script src="frames/lokk02.js?v=16"></script>
-<script src="frames/lokk03.js?v=16"></script>
-<script src="frames/lokk04.js?v=16"></script>
-<script src="frames/sheets-lokk.js?v=16"></script>
+<script src="js/ornaments.js?v=17"></script>
+<script src="js/engine.js?v=17"></script>
+<script src="js/designs.js?v=17"></script>
+<script src="js/render.js?v=17"></script>
+<script src="js/io.js?v=17"></script>
+<script src="frames/lokk01.js?v=17"></script>
+<script src="frames/lokk02.js?v=17"></script>
+<script src="frames/lokk03.js?v=17"></script>
+<script src="frames/lokk04.js?v=17"></script>
+<script src="frames/sheets-lokk.js?v=17"></script>
 <script>if (location.protocol === 'file:') document.write('<script src="private/sheets-ready.js"><\/script>');   // this computer only, not on the website</script>
-<script src="js/sheetpacks.js?v=16"></script>
-<script src="js/frames.js?v=16"></script>
-<script src="js/app.js?v=16"></script>
+<script src="js/sheetpacks.js?v=17"></script>
+<script src="js/frames.js?v=17"></script>
+<script src="js/assistant.js?v=17"></script>
+<script src="js/app.js?v=17"></script>
 </body>
 </html>

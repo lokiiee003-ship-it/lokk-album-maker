@@ -30,11 +30,88 @@ const Sheets = (() => {
   // plain boxes may stretch to any album size; drawn art only when the shape is close to the PSD's
   const plain = t => t.items.every(i => i.kind === 'block' || (i.kind === 'photo' && !i.mask));
   const fits = t => { const r = (S.size.W / S.size.H) / (t.aspect || 1); return !t.pack || Math.max(r, 1 / r) <= 1.3 || (plain(t) && Math.max(r, 1 / r) <= 2.3); };
-  function cropCost(t, ids) {   // how much the photos would be cut in this design
+  /* the design edited to hold exactly n photos: neighbouring places are joined, or the biggest ones are split.
+     Returns { items, drop } (drop = places that had to be left out), or null when it cannot be done. */
+  const memo = new Map();
+  function adapt(t, n, hero) {
+    const key = t.id + '|' + n + '|' + (hero ? 1 : 0); if (memo.has(key)) return memo.get(key);
+    const A = t.aspect || 1, free = i => i.kind === 'photo' && !i.mask && (i.shape || 'rect') === 'rect', area = i => i.nw * i.nh, near = (p, q) => Math.abs(p - q) < .02;
+    const paper = s => ({ kind: 'block', color: '#ffffff', nx: s.nx, ny: s.ny, nw: s.nw, nh: s.nh, shape: s.shape || 'rect' });   // the artwork may have a dark box under a photo place
+    let L = t.items.map(i => ({ ...i })), drop = 0; const ph = () => L.filter(i => i.kind === 'photo');
+    while (ph().length > n) {
+      const P = ph(), c = P.filter(free); let best = null;
+      for (const a of c) for (const b of c) {
+        if (a === b) continue;
+        const gx = (b.nx - a.nx - a.nw) * A, gy = b.ny - a.ny - a.nh;
+        const side = near(a.ny, b.ny) && near(a.nh, b.nh) && gx > -.012 && gx < .05, over = near(a.nx * A, b.nx * A) && near(a.nw * A, b.nw * A) && gy > -.012 && gy < .05;
+        if (!side && !over) continue;
+        const u = { nx: Math.min(a.nx, b.nx), ny: Math.min(a.ny, b.ny) }; u.nw = Math.max(a.nx + a.nw, b.nx + b.nw) - u.nx; u.nh = Math.max(a.ny + a.nh, b.ny + b.nh) - u.ny;
+        const ar = u.nw * A / u.nh, s = area(u) * (hero ? -1 : 1) + (Math.max(ar / 2.1, .6 / ar, 1) - 1) * 2;
+        if (!best || s < best.s) best = { s, a, b, u };
+      }
+      if (best) {   // the joined place keeps the upper one's position in the stack
+        const i = L.indexOf(best.a), j = L.indexOf(best.b), hi = Math.max(i, j); L[hi] = { ...L[hi], ...best.u }; L.splice(Math.min(i, j), 1);
+      } else { const s = P.sort((a, b) => area(a) - area(b))[0]; L.splice(L.indexOf(s), 1, ...(s.mask ? [] : [paper(s)])); drop++; }
+    }
+    while (L && ph().length < n) {
+      const c = ph().filter(free).sort((a, b) => area(b) - area(a)), s = hero && c.length > 1 ? c[1] : c[0]; if (!s) { L = null; break; }
+      const wide = s.nw * A > s.nh, g = wide ? .012 / A : .012, a = { ...s }, b = { ...s };
+      if (wide) { a.nw = b.nw = (s.nw - g) / 2; b.nx = s.nx + a.nw + g; } else { a.nh = b.nh = (s.nh - g) / 2; b.ny = s.ny + a.nh + g; }
+      if (Math.min(a.nw * A, a.nh) < .12) { L = null; break; }
+      L.splice(L.indexOf(s), 1, paper(s), a, b);
+    }
+    const out = L ? { items: L, drop } : null;
+    memo.set(key, out); return out;
+  }
+  /* how much of a place is covered by photos and blocks on top of it (0-1, overlaps counted once) */
+  function hidden(items, k) {
+    const i = items[k], on = items.slice(k + 1).filter(o => o.kind !== 'art' && (o.opacity ?? 1) >= .2); let c = 0;
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) { const x = i.nx + i.nw * (a + .5) / 12, y = i.ny + i.nh * (b + .5) / 12; if (on.some(o => x > o.nx && x < o.nx + o.nw && y > o.ny && y < o.ny + o.nh)) c++; }
+    return c / 144;
+  }
+  const poor = new WeakMap();   // places where a photo would hardly be seen: mostly covered or very faded
+  const poorCount = items => { if (!poor.has(items)) poor.set(items, items.filter((i, k) => i.kind === 'photo' && ((i.opacity ?? 1) < .6 || hidden(items, k) > .35)).length); return poor.get(items); };
+  /* the place for a highlighted photo: the biggest one that is clear (not faded) and not covered by something on top */
+  function heroPlace(items) {
+    let best = null;
+    items.forEach((i, k) => {
+      if (i.kind !== 'photo' || (i.opacity ?? 1) < .9) return;
+      const a = i.nw * i.nh; if ((!best || a > best.a) && hidden(items, k) < .12) best = { i, a };
+    });
+    return best;
+  }
+  const fixOf = sp => sp.fix && sp.fix.id === sp.design ? sp.fix : null;
+  /* put a design on a sheet; edit = places joined / split to the photo count, otherwise spare places stay empty */
+  function set(sp, t, edit) { sp.design = 'tpl:' + t.id; sp.v = 0; sp.fix = { id: sp.design, adapt: !!edit }; }
+  /* every design that can hold these photos, best first. hero = photo that must get one clearly bigger place */
+  function cands(ids, o = {}) {
+    const n = ids.length, used = {}, out = []; if (!n) return out;
+    S.spreads.forEach(sp => { used[sp.design] = (used[sp.design] || 0) + 1; });
+    for (const t of S.templates) {
+      const k = tplSlots(t); if (!k || !fits(t)) continue;
+      const ad = k === n ? { items: t.items, drop: 0 } : adapt(t, n, o.hero != null); if (!ad) continue;
+      let c = cropCost(ad, ids, o.hero) + (k === n ? 0 : .2 + .08 * Math.abs(k - n) + ad.drop * .8) + .35 * (used['tpl:' + t.id] || 0);
+      if (o.hero != null && n > 1) {
+        const p = heroPlace(ad.items); if (!p) continue;
+        const a = p.a, r = a / Math.max(...ad.items.filter(i => i.kind === 'photo' && i !== p.i).map(i => i.nw * i.nh)), mid = p.i.nx + p.i.nw / 2;
+        if (a < .16 || r < 1.4 || (o.side && (o.side === 'L' ? mid > .45 : mid < .55))) continue;
+        c -= Math.min(a, .5);
+      }
+      out.push({ t, adapt: k !== n, drop: ad.drop, c });
+    }
+    return out.sort((a, b) => a.c - b.c);
+  }
+  /* all designs for showing chosen photos: same count first, then with spare places, then split ones */
+  function every(ids, L = S.templates) {
+    const n = ids.length, rank = t => { const d = tplSlots(t) - n; return d >= 0 ? d : 50 - d; };
+    return L.filter(t => fits(t) && tplSlots(t) && (tplSlots(t) >= n || adapt(t, n))).map((t, i) => ({ t, i, r: rank(t) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.t);
+  }
+  function cropCost(t, ids, hero) {   // how much the photos would be cut in this design
     const q = S.size.W / S.size.H, sl = t.items.filter(i => i.kind === 'photo').sort((a, b) => b.nw * b.nh - a.nw * a.nh), left = ids.map(id => S.photos[id].ar);
-    let sum = 0;
+    let sum = 0; const tot = sl.length;
+    if (hero != null && ids.includes(hero) && tot) { const hp = heroPlace(t.items), s = hp ? sl.splice(sl.indexOf(hp.i), 1)[0] : sl.shift(); sum += 1.5 * Math.abs(Math.log(s.nw / s.nh * q / S.photos[hero].ar)); left.splice(ids.indexOf(hero), 1); }
     for (const s of sl) { if (!left.length) break; let k = 0, bd = Infinity; left.forEach((ar, j) => { const d = Math.abs(Math.log(s.nw / s.nh * q / ar)); if (d < bd) { bd = d; k = j; } }); sum += bd; left.splice(k, 1); }
-    return sum / Math.max(1, sl.length);
+    return sum / Math.max(1, tot) + .3 * poorCount(t.items);
   }
   function ranked(ids) {
     const n = {}; S.spreads.forEach(sp => { n[sp.design] = (n[sp.design] || 0) + 1; });
@@ -56,40 +133,66 @@ const Sheets = (() => {
     }
     return out;
   }
-  const auto = (ids, idx) => { const m = S.useTpl && ids.length ? ranked(ids) : []; return m.length ? 'tpl:' + m[0].id : pickDesign(ids.length, Math.max(0, idx)); };
+  /* design for a sheet made by the tool: from the album sheets (edited to the photo count when needed) */
+  function auto(sp, ids, idx) {
+    const m = S.useTpl ? cands(ids).find(c => !c.drop) : null;
+    if (m) set(sp, m.t, m.adapt); else { sp.design = pickDesign(ids.length, Math.max(0, idx)); sp.v = 0; }
+  }
+
+  /* ---------- previews with your own photos ---------- */
+  const cache = new Map();
+  function preview(t, ids, hero) {
+    const key = [t.id, ids.join(), hero, S.size.W, S.size.H, Project.id].join('|'); if (cache.has(key)) return cache.get(key);
+    const sp = { sid: 'pv_' + t.id, ids: [...ids], design: '', v: 0, accent: '#888888', bg: '#ffffff', items: [], hero }; set(sp, t, tplSlots(t) < ids.length); build(sp, 0);
+    const s = Render.svgSpread(sp, S.size.W, S.size.H); if (cache.size > 300) cache.clear(); cache.set(key, s); return s;
+  }
+  /* what the Designs tab shows: ✓ photos, else the photos of the current sheet */
+  function shown() {
+    const pick = [...S.pick].filter(id => S.photos[id] && !S.photos[id].removed); if (pick.length) return { ids: pick, pick: true };
+    const sp = curSp(); return { ids: sp ? freeIds(sp) : [], hero: sp && sp.hero };
+  }
+  const note = (t, n) => { const k = tplSlots(t); return !n ? `${k} photo` : k > n ? `${k} jaaga · ${k - n} khaali` : k < n ? `${n} photo (edit)` : `${n} photo ✓`; };
+  function lazy(root, sel, html) {   // draw a preview only when it comes into view
+    const w = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { w.unobserve(e.target); e.target.innerHTML = html(e.target); } }), { root, rootMargin: '300px' });
+    root.querySelectorAll(sel).forEach(x => w.observe(x));
+  }
 
   /* ---------- Designs tab ---------- */
   function panel() {
     const L = all(); names = [...new Map(L.map(t => [t.pack, t.packName]))];
     if (open && open !== '*' && !names.some(n => n[0] === open)) open = '*';
-    const cur = open ? L.filter(t => open === '*' || t.pack === open) : [], ns = [...new Set(cur.map(tplSlots))].sort((a, b) => a - b);
+    const V = shown(), base = open ? L.filter(t => open === '*' || t.pack === open) : [], cur = V.ids.length ? every(V.ids, base) : base.filter(fits), ns = [...new Set(cur.map(tplSlots))].sort((a, b) => a - b);
     if (filter && !ns.includes(filter)) filter = 0;
     const sp = curSp();
-    return `<h3>📖 My album sheets</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
+    const head = V.pick ? `<div class="picked"><b>✓ ${V.ids.length} photos</b> — keLage ella sheets-allu ive photos ide. Bekaada sheet click maadi.<div class="istrip">${V.ids.map(id => `<img src="${S.photos[id].thumb}" alt="">`).join('')}</div></div>` : '';
+    return head + `<h3>📖 My album sheets</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
       <div class="fbar">${names.length > 1 ? `<button class="fchip${open === '*' ? ' on' : ''}" data-spack="*">Ella (${L.length})</button>` : ''}${names.map(([id, nm]) => `<button class="fchip${id === open || (open === '*' && names.length === 1) ? ' on' : ''}" data-spack="${id}">📁 ${nm} (${L.filter(t => t.pack === id).length})</button>`).join('')}<button class="fchip" id="addPack" title="Design pack file (.js) add maadi">+ Pack file</button></div>` +
-      (cur.length ? `<p class="hint">Click = ee sheet-ge aa design. Photos ✓ maadi click maadidre hosa sheet.</p>
+      (cur.length ? `<p class="hint">${V.pick ? 'Click = ee photos jothe hosa sheet. Jaasti jaaga iro sheet-alli ulidaddu khaali irutte, aamele photo add maadbahudu.' : 'Click = ee sheet-ge aa design. Photos ✓ maadidre avu ella designs-allu kaaNutte.'}${base.length > cur.length ? ` <span class="muted">(${base.length - cur.length} sheets ee size / photo sankhye-ge sari aagalla)</span>` : ''}</p>
         <div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-sfil="0">Ella</button>${ns.map(n => `<button class="small${filter === n ? ' on' : ''}" data-sfil="${n}">${n} photo</button>`).join('')}</div>
-        <div class="frames shs">${cur.filter(t => !filter || tplSlots(t) === filter).map(t => `<button class="frm${sp && sp.design === 'tpl:' + t.id ? ' on' : ''}" data-sheetd="${t.id}"><img loading="lazy" src="${t.preview}" alt=""><span>${t.name} · ${tplSlots(t)} photo</span></button>`).join('')}</div>` : '');
+        <div class="frames shs">${cur.filter(t => !filter || tplSlots(t) === filter).map(t => `<button class="frm${sp && sp.design === 'tpl:' + t.id ? ' on' : ''}" data-sheetd="${t.id}">${V.ids.length ? `<span class="ipv" data-pv="${t.id}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span>` : `<img loading="lazy" src="${t.preview}" alt="">`}<span>${t.name} · ${note(t, V.ids.length)}</span></button>`).join('')}</div>` : '');
   }
   function bind(body) {
     body.querySelectorAll('[data-spack]').forEach(b => b.onclick = () => { open = open === b.dataset.spack ? '' : b.dataset.spack; localStorage.setItem('lokk-sheetpack', open); renderTab(); });
     body.querySelectorAll('[data-sfil]').forEach(b => b.onclick = () => { filter = +b.dataset.sfil; renderTab(); });
     body.querySelectorAll('[data-sheetd]').forEach(b => b.onclick = () => apply(b.dataset.sheetd));
+    const box = body.querySelector('.shs'), V = shown();
+    if (box) lazy(box, '[data-pv]', el => preview(S.templates.find(t => t.id === el.dataset.pv), V.ids, V.hero));
     body.querySelector('#useTpl2').onchange = e => setAuto(e.target.checked);
     body.querySelector('#addPack').onclick = () => $('#filePack').click();
   }
   function setAuto(on) { S.useTpl = on; localStorage.setItem('lokk-usetpl', on ? '1' : '0'); }
   function apply(id) {
-    const t = S.templates.find(x => x.id === id), n = tplSlots(t); let sp = curSp(); const picked = [...S.pick].slice(0, n);
+    const t = S.templates.find(x => x.id === id), n = tplSlots(t); let sp = curSp(); const V = shown(), picked = V.pick ? V.ids : [];
     snap(true);
     if (picked.length || !sp) {
       const at = sp ? S.spreads.indexOf(sp) + 1 : 0;
       sp = { sid: uid(), ids: picked, design: 'tpl:' + id, v: 0, accent: picked.length ? autoAccent(picked) : S.theme, bg: '#ffffff', items: [] };
-      S.spreads.splice(at, 0, sp); S.pick.clear();
-    } else if (freeIds(sp).length > n) return toast(`Ee sheet-alli ${freeIds(sp).length} photo ide, "${t.name}" ${n} photo-ge maatra. ${freeIds(sp).length} photo design aarisi`, 5000);
-    sp.design = 'tpl:' + id; build(sp); S.cur = sp.sid; S.sel = null; S.multi = []; renderAll();
+      S.spreads.splice(at, 0, sp); S.pick.clear(); S.tab = 'elements';   // next step
+    }
+    set(sp, t, n < freeIds(sp).length); build(sp); Assist.hide(); S.cur = sp.sid; S.sel = null; S.multi = []; renderAll();
     const el = main.querySelector(`.sheet[data-sid="${sp.sid}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    const e = n - freeIds(sp).length; toast(`"${t.name}" ready` + (e > 0 ? ` · ${e} photo jaaga khaali` : ''), 4500, true);
+    const e = n - freeIds(sp).length;
+    toast(`"${t.name}" ready` + (e > 0 ? ` · ${e} jaaga khaali: innu photo beku andre Photos tab-alli click maadi` : '') + (picked.length ? ' · Eega elements haaki' : ''), 6000, true);
   }
-  return { load, importFile, fits, ranked, group, auto, panel, bind, setAuto };
+  return { load, importFile, fits, ranked, group, auto, adapt, heroPlace, fixOf, set, cands, every, note, lazy, panel, bind, setAuto };
 })();

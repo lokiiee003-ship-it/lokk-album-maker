@@ -138,7 +138,7 @@ const Render = (() => {
         t.filter = [it.bw ? 'grayscale(1)' : '', it.blur ? `blur(${it.blur * k}px)` : ''].join(' ').trim() || 'none';
         t.drawImage(bmp, r.x - ex, r.y - ex, r.w + 2 * ex, r.h + 2 * ex);
         t.filter = 'none';
-      } else { t.fillStyle = '#d6d6d6'; t.fillRect(0, 0, iw, ih); }
+      } else { t.fillStyle = res.slots ? '#d6d6d6' : '#ffffff'; t.fillRect(0, 0, iw, ih); }   // an empty place prints as plain white
       if (it.fade) { t.fillStyle = `rgba(255,255,255,${it.fade})`; t.fillRect(0, 0, iw, ih); }
       const mask = it.mask && S.assets.get(it.mask);
       if (mask) {
