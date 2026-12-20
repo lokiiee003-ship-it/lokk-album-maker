@@ -9,7 +9,7 @@ const Assist = (() => {
 
   /* words -> what is wanted */
   const norm = raw => {
-    const t = (' ' + raw.toLowerCase().replace(/[“”"'‘’,!?()]|\.(?!\d)/g, ' ').replace(/\s+/g, ' ') + ' ').replace(/(\d)(?=[a-wyz\u0C80-\u0CFF])/g, '$1 '), after = new RegExp(`^(${PIC}|${SHEET}|${ANY}|to|ne|neya)$`);
+    const t = (' ' + raw.toLowerCase().replace(/[“”"'‘’,!?()]|\.(?!\d)/g, ' ').replace(/\s+/g, ' ') + ' ').replace(/(\d)(?=[a-wyz\u0C80-\u0CFF])/g, '$1 '), after = new RegExp(`^(${PIC}|${SHEET}|${ANY}|to|ne|neya|box|boxes)$`);
     return t.split(' ').map((w, i, a) => NUM[w] && after.test(a[i + 1] || '') ? NUM[w] : w).join(' ');
   };
   function parse(raw) {
@@ -55,6 +55,9 @@ const Assist = (() => {
     if (del && has(new RegExp(`${SHEET}`)) && !has(new RegExp(PIC)) && !has(/text|title|background|element/)) return { do: 'delete_sheet', sheet: sheet ?? 'current' };
     if (has(/^ (?:hosa|new|ondu hosa|add|make)(?: a| ondu)?(?: new| hosa| khaali| empty| blank)? ?sheets? (?:madu |maadu |add madu |beku |kodu )?$/)) return { do: 'new_sheet' };
     if (has(/duplicate|\bcopy\b/) && has(new RegExp(SHEET))) return { do: 'duplicate_sheet', sheet };
+    const bx = one(/(\d) (?:\S+ )?box(?:es)?\b/);
+    if (bx > 1 && !del) return { do: 'box_set', count: bx, side: has(/full sheet|whole|eradu side/) ? 'full' : side, style: [has(/chikk|sanna|small/) && 'small', has(/vertical|virtical|uddha|\btall/) && 'tall', has(/width|wedth|agala|\bwide/) && 'wide', has(/\bline\b|\brow\b/) && 'row', has(/column|kelage/) && 'column', has(/dod+|\bbig/) && 'big'].filter(Boolean).join(' ') || undefined, stroke: has(/stro?c?k|border|outline/) ? (has(/(?:without|no) (?:stro?c?k|border|outline)|(?:stro?c?ke?|border|outline) (?:illa|illade|beda)/) ? '' : colour || '#111111') : undefined, space: has(/space|gap/) ? !has(/(?:without|no) (?:space|gap)|(?:space|gap) (?:illa|illade|beda)/) : undefined, sheet };
+    if (has(/premium|rich design|grand design/) && has(/design|desing|sheet|madu|maadu|beku|haku/) && !/\d/.test(t)) return { do: 'design', which: 'premium', sheet };
     const dn = has(/designs?|desings?|layouts?|theme|style/) && Object.values(DESIGNS).filter(d => t.includes(` ${d.name.toLowerCase()} `)).sort((a, b) => b.name.length - a.name.length)[0];
     if (dn) return { do: 'design', name: dn.name, sheet };
     const q = raw.match(/["“'‘](.+?)["”'’]/), tw = has(/\btext\b|\btitle\b|baravu|baraha|\bhesaru\b|\bname\b|ಹೆಸರು|ಬರಹ|\bbari\b|\bwrite\b/);
@@ -108,6 +111,7 @@ const Assist = (() => {
   /* ---------- the designs strip ---------- */
   function choices(ids, o = {}) {
     const list = Sheets.cands(ids, { hero: o.hero, side: o.side }).map(c => ({ label: c.t.name + (c.adapt ? ' · edit' : ''), fill: sp => { Sheets.set(sp, c.t, c.adapt); build(sp); } }));
+    if (!o.side) Basic.prem().map(k => ({ k, r: Math.random() })).sort((a, b) => a.r - b.r).slice(0, 6).forEach(({ k }, i) => list.splice(Math.min(list.length, 1 + i * 2), 0, { label: '★ ' + DESIGNS[k].name, fill: sp => { sp.design = k; sp.v = 0; build(sp); } }));
     if (o.hero != null && ids.length > 1) {   // plain sheets: the big photo alone on one page, the rest on the other
       const rest = ids.filter(x => x !== o.hero);
       const page = side => ({ label: side === 'L' ? L('Left page dodda photo', 'Big photo on left page') : L('Right page dodda photo', 'Big photo on right page'), fill: sp => { sp.pages = {}; sp.design = 'pages'; placePage(sp, side, [o.hero], 'box'); placePage(sp, side === 'L' ? 'R' : 'L', rest, 'grid'); } });

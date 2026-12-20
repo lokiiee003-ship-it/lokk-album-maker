@@ -48,7 +48,7 @@ const Render = (() => {
   /* ---------- SVG ---------- */
   function svgItem(sp, it, pre) {
     const id = pre + it.id, w = it.w, h = it.h;
-    let s = `<g data-id="${it.id}" transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}" opacity="${it.opacity ?? 1}">`;
+    let s = `<g data-id="${it.id}" transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}" opacity="${it.opacity ?? 1}"${it.fix ? ' pointer-events="none"' : ''}>`;
     if (it.kind === 'block') {
       s += `<path d="${shapePath(it.shape || 'rect', w, h)}" fill="${col(it.color, sp)}"/>`;
     } else if (it.kind === 'photo') {

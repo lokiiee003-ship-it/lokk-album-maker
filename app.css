@@ -266,3 +266,8 @@ button, .top label { white-space: nowrap; }
 .bxg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .bxg button { padding: 5px 3px; display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 11px; white-space: normal; }
 .bxg svg { width: 100%; display: block; border-radius: 2px; }
+
+/* box sets, premium designs */
+.sets .seg { margin-bottom: 6px; }
+.bxg button.on { border-color: var(--red); }
+.frames.shs .frm.wide { grid-column: 1 / -1; }

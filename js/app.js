@@ -817,7 +817,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       ${gaps ? `<h3>${gaps} photo jaaga khaali</h3><p class="hint">Photos tab-alli photo click maadidre tumbutte. Khaali bitre JPG-alli biLi jaaga aagi barutte.</p><div class="btnrow"><button data-do="fillgaps">Khaali jaaga tegidu design set maadi</button></div>` : ''}
       <h3>Add to this sheet</h3>
       <div class="btnrow"><button data-do="addtext">Text</button><button data-do="addframe">Empty photo frame</button><button data-do="addblock">Colour block</button><button data-do="addpsd">PSD file</button></div>
-      <div class="btnrow"><button data-do="fitsheet">⟳ Fit layout to photos</button></div>
+      <div class="btnrow"><button data-do="fitsheet">⟳ Fit layout to photos</button>${sp.items.some(i => i.fix) ? `<button data-do="unfix">${L('Decoration edit maadi', 'Edit the decoration')}</button>` : ''}</div>
       ${Frames.panel()}
       ${pagePanel(sp)}
       <div class="kbd">Click = select · Drag = move · Corner = size · Red dot = rotate<br>Photo double-click = crop (drag photo inside, mouse wheel = zoom)<br>Delete = remove · Ctrl+D = duplicate · Arrows = nudge · Ctrl+Z = undo</div>`;
@@ -949,6 +949,7 @@ $('#props').addEventListener('click', e => {
   }
   if (d === 'addframe') return addToSheet(photoItem({ x: W * .7, y: H * .25, w: W * .12, h: H * .5 }, null));
   if (d === 'addblock') return addToSheet({ id: uid(), kind: 'block', x: W * .6, y: 0, w: W * .2, h: H * .3, rot: 0, color: '@accent', shape: 'rect', opacity: 1 });
+  if (d === 'unfix') { snap(true); sp.items.forEach(i => { delete i.fix; }); drawSheet(sp); renderProps(); return toast(L('Eega flowers, lines, paper ella click maadi badalisabahudu', 'Flowers, lines and paper can now be clicked and changed'), 5000, true); }
   if (d === 'replacefile') return $('#fileReplace').click();
   if (d === 'clearphoto') { snap(true); it.photo = null; syncIds(sp); redrawItem(sp, it); renderProps(); renderTab(); return status(); }
   if (d === 'crop') { S.crop = !S.crop; drawOverlay(); return renderProps(); }
@@ -1332,7 +1333,7 @@ function initTop() {
 
 async function init() {
   initTop();
-  ORNAMENTS.forEach(o => S.assets.set(o.id, o));
+  ORNAMENTS.forEach(o => S.assets.set(o.id, o)); PREMIUM_ART.forEach(o => S.assets.set(o.id, o));
   Frames.load(); Sheets.load();
   if (await DB.open()) {
     for (const a of (await DB.all('assets')) || []) { if (a.pack && S.assets.has(a.id)) continue; a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }

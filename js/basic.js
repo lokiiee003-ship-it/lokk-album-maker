@@ -91,10 +91,10 @@
 /* Cards in the Designs tab: every basic design with your photos in it (grey places when there are none). */
 const Basic = (() => {
   const temp = (k, ids) => { const sp = { sid: 'bd_' + k, ids: [...ids], design: k, v: 0, accent: ids.length ? autoAccent(ids) : S.theme, bg: '#ffffff', items: [] }; build(sp, 0); return Render.svgSpread(sp, S.size.W, S.size.H); };
-  const keys = () => Object.keys(DESIGNS).filter(k => k !== 'blank').sort((a, b) => !!DESIGNS[b].basic - !!DESIGNS[a].basic);
-  function cards(V) {
+  const keys = () => Object.keys(DESIGNS).filter(k => k !== 'blank').sort((a, b) => rank(b) - rank(a)), rank = k => DESIGNS[k].premium ? 2 : DESIGNS[k].basic ? 1 : 0, prem = () => keys().filter(k => DESIGNS[k].premium);
+  function cards(V, only) {
     const sp = curSp();
-    return keys().filter(k => DESIGNS[k].basic || V.ids.length <= 18).map(k => `<button class="frm${sp && !V.pick && sp.design === k ? ' on' : ''}" data-basic="${k}"><span class="ipv" data-bp="${k}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span><span>${DESIGNS[k].name}</span></button>`).join('');
+    return keys().filter(k => !only || (only === 'premium') === !!DESIGNS[k].premium).filter(k => DESIGNS[k].basic || V.ids.length <= 18).map(k => `<button class="frm${DESIGNS[k].premium ? ' wide' : ''}${sp && !V.pick && sp.design === k ? ' on' : ''}" data-basic="${k}"><span class="ipv" data-bp="${k}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span><span>${DESIGNS[k].name}</span></button>`).join('');
   }
   function apply(k) {
     const V = Sheets.shown(); let sp = curSp(); snap(true);
@@ -105,5 +105,5 @@ const Basic = (() => {
     toast(`"${DESIGNS[k].name}" ready`, 4000, true);
   }
   function bind(body, box, V) { body.querySelectorAll('[data-basic]').forEach(b => b.onclick = () => apply(b.dataset.basic)); Sheets.lazy(box, '[data-bp]', el => temp(el.dataset.bp, V.ids)); }
-  return { cards, keys, bind, apply };
+  return { cards, keys, prem, bind, apply };
 })();

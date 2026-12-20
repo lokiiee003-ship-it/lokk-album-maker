@@ -98,7 +98,8 @@ const Act = (() => {
         const ids = freeIds(sp); snap(true);
         const t = !/^(next|prev|previous|random|other|different)$/.test(q) && S.templates.find(t => t.name.toLowerCase() === q) || S.templates.find(t => t.name.toLowerCase() === 'sheet ' + q || t.name.toLowerCase() === 'creation ' + q);
         const k = Object.keys(DESIGNS).find(k => k === q || DESIGNS[k].name.toLowerCase() === q) || Object.keys(DESIGNS).find(k => !/^(next|prev|previous|random|other|different)$/.test(q) && DESIGNS[k].name.toLowerCase().includes(q));
-        if (t) { Sheets.set(sp, t, tplSlots(t) !== ids.length); build(sp); }
+        if (q === 'premium') { const K = Basic.prem(); Frames.unbox(sp); sp.design = K[(K.indexOf(sp.design) + 1 + (K.includes(sp.design) ? 0 : S.spreads.indexOf(sp) * 7)) % K.length]; sp.v = 0; build(sp); }
+        else if (t) { Sheets.set(sp, t, tplSlots(t) !== ids.length); build(sp); }
         else if (k) { sp.design = k; sp.v = 0; build(sp); }
         else if (a.name && !/^(next|prev|previous|random|other|different)$/.test(q)) { hist.undo.pop(); no(`"${esc(a.name)}" design illa.`, `There is no design called "${esc(a.name)}".`); }
         else if (/prev/.test(q)) nextLayout(sp, -1);
@@ -188,6 +189,11 @@ const Act = (() => {
       const L2 = sheets(a), { W } = S.size, k = a.size === 'big' || a.size === 'bigger' ? 1.8 : a.size === 'small' || a.size === 'smaller' ? .6 : 1, w = (el.builtin ? W * .12 : W * .2) * k, h = w * el.h / el.w; snap(true); let it;
       for (const sp of L2) { it = { id: uid(), kind: 'art', asset: el.id, w, h, ...spot(a.position || 'top right corner', w, h), rot: 0, opacity: 1, tint: a.color ? needColour(a.color) : el.builtin ? el.tint : null, flip: false, user: true }; sp.items.push(it); }
       show(L2[0]); if (L2.length === 1) S.sel = it.id; return L(`${el.name} ${where(L2)}-alli haakide`, `${el.name} added to ${where(L2)}`);
+    },
+    async box_set(a) {
+      const k = Frames.pickSet(a), n = int(a.count) || 4; if (k < 0) no(`${n} box set illa (2, 3, 4, 5, 6, 9 ide).`, `There is no set of ${n} boxes (2, 3, 4, 5, 6, 9 exist).`); if (a.sheet != null) show(one(a));
+      const it = selItem(); if (!S.pick.size && !(it && it.bset != null)) { S.sel = null; photoIds(a, 'unused').slice(0, n).forEach(i => S.pick.add(i)); }
+      Frames.addSet(k); return L(`${n} box haakide`, `Added ${n} boxes`);
     },
     async add_layout(a) {
       const F = Frames.packs.flatMap(p => p.frames), q = String(a.name || '').toLowerCase(), n = int(a.count) || S.pick.size, f = (q && F.find(f => f.name.toLowerCase().includes(q))) || F.filter(f => Frames.slots(f) === n)[Math.floor(Math.random() * 3)] || F.find(f => Frames.slots(f) === n);

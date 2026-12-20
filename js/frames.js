@@ -22,12 +22,15 @@ const Frames = (() => {
   function panel() {
     const pk = packs[0], ns = pk ? [...new Set(pk.frames.map(slots))].sort((a, b) => a - b) : [];
     if (pk && filter !== 0 && !ns.includes(filter - 1)) filter = 0;
-    return boxes() + (pk ? `<details class="card lays"${open ? ' open' : ''}><summary><b>Layouts</b> <span class="tag">${pk.frames.length}</span></summary><p class="hint">Layout click maadi = sheet mele barutte. ✓ maadida photos athava sheet-alli select maadida photo adralli kutkollutte.</p>
+    const si = selItem(); return (si && si.bset != null ? '' : sets()) + boxes() + (pk ? `<details class="card lays"${open ? ' open' : ''}><summary><b>Layouts</b> <span class="tag">${pk.frames.length}</span></summary><p class="hint">Layout click maadi = sheet mele barutte. ✓ maadida photos athava sheet-alli select maadida photo adralli kutkollutte.</p>
         <div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-ffil="0">Ella</button>${ns.map(n => `<button class="small${filter === n + 1 ? ' on' : ''}" data-ffil="${n + 1}">${n ? n + ' photo' : 'Text / art'}</button>`).join('')}</div>
         <div class="frames">${pk.frames.filter(f => !filter || slots(f) === filter - 1).map(f => `<button class="frm" data-frame="${f.id}" title="${f.name}"><img src="${f.pv}" alt=""><span>${f.name}</span></button>`).join('')}</div></details>` : '');
   }
   function bind(body) {
-    const x = body.querySelector('.bxs'); if (x) x.ontoggle = () => { S.boxOpen = x.open; };
+    const x = body.querySelector('.bxs:not(.sets)'); if (x) x.ontoggle = () => { S.boxOpen = x.open; };
+    const y = body.querySelector('.sets'); if (y) y.ontoggle = () => { S.setOpen = y.open; };
+    body.querySelectorAll('[data-set]').forEach(b => b.onclick = () => addSet(+b.dataset.set));
+    body.querySelectorAll('[data-bo]').forEach(b => b.onclick = () => setOpt(b.dataset.bo, b.dataset.bv));
     body.querySelectorAll('[data-box]').forEach(b => b.onclick = () => addBox(+b.dataset.box));
     const d = body.querySelector('.lays'); if (!d) return; d.ontoggle = () => { open = d.open; localStorage.setItem('lokk-layouts', open ? '1' : '0'); };
     body.querySelectorAll('[data-ffil]').forEach(b => b.onclick = () => { filter = +b.dataset.ffil; renderProps(); });
@@ -123,7 +126,7 @@ const Frames = (() => {
   const pageBox = k => ({ x: S.size.W * PB[k][0], y: 0, w: S.size.W * PB[k][1], h: S.size.H });
   function props(sp, it) {
     const ms = of(sp, it); if (!ms.length) return ''; const b = local(ms).box, { W, H } = S.size;
-    return `<h3>Layout</h3>
+    return (it.bset != null ? sets() : '') + `<h3>Layout</h3>
       ${row('Width (in)', gnum('w', b.w, W))}${row('Height (in)', gnum('h', b.h, H))}
       <label class="row"><span>${L('Width + height ottige', 'Keep the shape')}</span><input type="checkbox" data-glock${S.glock ? ' checked' : ''}></label>
       <div class="btnrow"><button data-g="fit">${L('Photo cut illade fit maadi', 'Fit to photo (no cut)')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div>
@@ -147,6 +150,59 @@ const Frames = (() => {
     const { W, H } = S.size;
     return `<details class="card bxs"${S.boxOpen === false ? '' : ' open'}><summary><b>Single boxes</b> <span class="tag">${BOX.length}</span></summary><p class="hint">${L('Click = box sheet mele. ✓ photo athava select maadida photo adralli kutkollutte.', 'Click to put a box on the sheet. A ticked or selected photo goes into it.')}</p><div class="bxg">${BOX.map((b, i) => { const r = boxOf(b); return `<button data-box="${i}" title="${L(b[0], b[1])}"><svg viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/><path transform="translate(${r.x} ${r.y})" d="${Render.shapePath(b[6] || 'rect', r.w, r.h)}" fill="#e11d2e"/><path d="M${W / 2} 0V${H}" stroke="#999" stroke-width="${W / 300}"/></svg><span>${L(b[0], b[1])}</span></button>`; }).join('')}</div></details>`;
   }
+  /* ---------- box sets: several plain boxes for one page or the whole sheet, with or without stroke and space ---------- */
+  const row_ = (b, fr, g) => { const t = fr.reduce((a, x) => a + x, 0), w = b.w - g * (fr.length - 1); let x = b.x; return fr.map(f => { const c = { x, y: b.y, w: w * f / t, h: b.h }; x += c.w + g; return c; }); };
+  const col_ = (b, fr, g) => { const t = fr.reduce((a, x) => a + x, 0), h = b.h - g * (fr.length - 1); let y = b.y; return fr.map(f => { const c = { x: b.x, y, w: b.w, h: h * f / t }; y += c.h + g; return c; }); };
+  const grid_ = (b, r, c, g) => col_(b, Array(r).fill(1), g).flatMap(x => row_(x, Array(c).fill(1), g)), at_ = (b, x, y, w, h) => ({ x: b.x + b.w * x, y: b.y + b.h * y, w: b.w * w, h: b.h * h });
+  const sq_ = (b, cx, cy, k) => { const d = Math.min(b.w, b.h) * k; return { x: b.x + b.w * cx - d / 2, y: b.y + b.h * cy - d / 2, w: d, h: d, shape: 'circle' }; };
+  const D_ = (c, color) => ({ ...c, deco: color });
+  const SETS = [
+    ['4 uddha box', '4 tall boxes', (b, g) => row_(b, [1, 1, 1, 1], g)], ['4 agala box', '4 wide boxes', (b, g) => col_(b, [1, 1, 1, 1], g)], ['4 dodda box', '4 big boxes', (b, g) => grid_(b, 2, 2, g)],
+    ['4 chikka line', '4 small in a row', (b, g) => row_(at_(b, 0, .34, 1, .32), [1, 1, 1, 1], g)], ['4 chikka column', '4 small in a column', (b, g) => col_(at_(b, .36, 0, .28, 1), [1, 1, 1, 1], g)], ['4 chikka box', '4 small boxes', (b, g) => grid_(at_(b, .24, .22, .52, .56), 2, 2, g)],
+    ['Dodda + chikka', 'Big + small beside', (b, g) => { const [l, r] = row_(b, [2.5, 1], g); return [l, at_(r, 0, .3, 1, .4)]; }], ['Chikka + dodda', 'Small + big', (b, g) => { const [l, r] = row_(b, [1, 2.5], g); return [at_(l, 0, .3, 1, .4), r]; }], ['Dodda, kelage chikka', 'Big, small below', (b, g) => { const [t, d] = col_(b, [2.6, 1], g); return [t, at_(d, .34, 0, .32, 1)]; }],
+    ['Dodda + 2', 'Big + 2', (b, g) => { const [l, r] = row_(b, [2, 1], g); return [l, ...col_(r, [1, 1], g)]; }], ['Dodda + 3', 'Big + 3', (b, g) => { const [l, r] = row_(b, [2.4, 1], g); return [l, ...col_(r, [1, 1, 1], g)]; }], ['Dodda + 4', 'Big + 4', (b, g) => { const [l, r] = row_(b, [1.3, 1], g); return [l, ...grid_(r, 2, 2, g)]; }],
+    ['3 ondara kelage ondu', '3 stacked', (b, g) => col_(b, [1, 1, 1], g)], ['3 column (chikka)', '3 stacked, small', (b, g) => col_(at_(b, .28, 0, .44, 1), [1, 1, 1], g)], ['3 metlu', '3 in steps', (b, g) => col_(b, [1, 1, 1], g).map((c, i) => ({ ...c, x: c.x + c.w * .19 * i, w: c.w * .62 }))],
+    ['3 uddha', '3 tall', (b, g) => row_(b, [1, 1, 1], g)], ['2 uddha', '2 tall', (b, g) => row_(b, [1, 1], g)], ['2 agala', '2 wide', (b, g) => col_(b, [1, 1], g)],
+    ['Mele 1, kelage 2', '1 above, 2 below', (b, g) => { const [t, d] = col_(b, [1.4, 1], g); return [t, ...row_(d, [1, 1], g)]; }], ['Mele 1, kelage 3', '1 above, 3 below', (b, g) => { const [t, d] = col_(b, [1.8, 1], g); return [t, ...row_(d, [1, 1, 1], g)]; }], ['Madhya dodda', 'Big in the middle', (b, g) => { const [l, m, r] = row_(b, [1, 1.9, 1], g); return [m, ...col_(l, [1, 1], g), ...col_(r, [1, 1], g)]; }],
+    ['6 box', '6 boxes', (b, g) => grid_(b, 2, 3, g)], ['9 box', '9 boxes', (b, g) => grid_(b, 3, 3, g)], ['5 mix', '5 mixed', (b, g) => { const [t, d] = col_(b, [1, 1], g); return [...row_(t, [1.6, 1], g), ...row_(d, [1, 1, 1], g)]; }],
+    ['Side patti + 3', 'Side panel + 3', (b, g, P) => [D_(at_(P, 0, 0, .3, 1), '@accent'), D_(at_(P, .325, 0, .012, 1), '@accent'), ...col_(at_(P, .12, .07, .52, .86), [1, 1, 1], g || P.h * .012)]], ['Side patti + dodda', 'Side panel + big', (b, g, P) => [D_(at_(P, .62, 0, .38, 1), '@light'), D_(at_(P, .94, 0, .06, 1), '@accent'), at_(P, .08, .1, .74, .8)]], ['Colour patti + 4', 'Colour band + 4', (b, g, P) => [D_(at_(P, 0, .3, 1, .4), '@accent'), D_(at_(P, 0, .27, 1, .012), '@accent'), D_(at_(P, 0, .718, 1, .012), '@accent'), ...row_(at_(P, .05, .16, .9, .68), [1, 1, 1, 1], g || P.h * .01)]],
+    ['Dodda + circle', 'Big + circle', (b, g, P) => [at_(P, 0, 0, 1, 1), { ...sq_(P, .76, .72, .42), lift: 1 }]], ['Circle + 2', 'Circle + 2', (b, g, P) => [D_(at_(P, 0, 0, .34, 1), '@light'), sq_(P, .36, .5, .72), ...col_(at_(P, .72, .12, .24, .76), [1, 1], g || P.h * .012)]], ['Frame + 2', 'Frame + 2', (b, g, P) => [D_(at_(P, .04, .06, .92, .88), '@accent'), D_(at_(P, .048, .073, .904, .854), '#ffffff'), ...row_(at_(P, .1, .15, .8, .7), [1, 1], g || P.h * .012)]],
+  ];
+  const BO = { side: 'R', stroke: '', gap: true }, pageOf = () => { const { W, H } = S.size; return { x: BO.side === 'R' ? W / 2 : 0, y: 0, w: BO.side === 'F' ? W : W / 2, h: H }; };
+  function cellsOf(k) { const P = pageOf(), m = BO.gap ? P.h * .06 : 0; return SETS[k][2]({ x: P.x + m, y: m, w: P.w - 2 * m, h: P.h - 2 * m }, BO.gap ? P.h * .03 : 0, P); }
+  const pen = () => BO.stroke ? { border: S.size.H * .007, borderColor: BO.stroke } : { border: 0 };
+  function sets() {
+    const { W, H } = S.size, ac = curSp() ? curSp().accent : S.theme, seg = (k, l) => `<div class="seg">${l.map(([v, n]) => `<button class="small${BO[k] === v ? ' on' : ''}" data-bo="${k}" data-bv="${v}">${n}</button>`).join('')}</div>`, it = selItem();
+    return `<details class="card bxs sets"${S.setOpen === false ? '' : ' open'}><summary><b>Box sets</b> <span class="tag">${SETS.length}</span></summary><p class="hint">${it && it.bset != null ? L('Bere set click maadidre ide photos adralli barutte.', 'Click another set to move the same photos into it.') : L('Photos ✓ maadi, set click maadi. Photo illade idre khaali boxes barutte.', 'Tick photos, then click a set. Without photos you get empty boxes.')}</p>
+      ${seg('side', [['L', 'Left side'], ['R', 'Right side'], ['F', 'Full sheet']])}${seg('gap', [[true, L('Space ide', 'With space')], [false, L('Space illa', 'No space')]])}${seg('stroke', [['', L('Stroke illa', 'No stroke')], ['#ffffff', 'White'], ['#111111', 'Black'], ['#b8893b', 'Gold']])}
+      <div class="bxg">${SETS.map((b, i) => `<button data-set="${i}" class="${it && it.bset === i ? 'on' : ''}" title="${L(b[0], b[1])}"><svg viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${cellsOf(i).map(c => `<path transform="translate(${c.x} ${c.y})" d="${Render.shapePath(c.shape || 'rect', c.w, c.h)}" fill="${c.deco ? c.deco[0] === '@' ? Color.palette(ac)[c.deco.slice(1)] : c.deco : '#e11d2e'}" stroke="${c.deco ? 'none' : BO.stroke || (BO.gap ? 'none' : '#fff')}" stroke-width="${BO.stroke ? H * .03 : H * .015}"/>`).join('')}<path d="M${W / 2} 0V${H}" stroke="#999" stroke-width="${W / 300}"/></svg><span>${L(b[0], b[1])}</span></button>`).join('')}</div></details>`;
+  }
+  function addSet(k) {
+    let sp = curSp(); snap(true); if (!sp) { sp = { sid: uid(), ids: [], design: 'blank', v: 0, accent: S.theme, bg: '#ffffff', items: [] }; S.spreads.push(sp); }
+    const old = selItem(), pick = [...S.pick].filter(id => S.photos[id] && !S.photos[id].removed), grp = 'g' + uid(), cells = cellsOf(k); let ids = pick, at = sp.items.length;
+    if (old && old.bset != null) { const ms = of(sp, old); at = sp.items.indexOf(ms[0]); ids = [...ms.filter(i => i.kind === 'photo' && i.photo != null).map(i => i.photo), ...pick]; sp.items = sp.items.filter(i => !ms.includes(i)); }
+    else if (!pick.length && old && old.kind === 'photo' && !old.grp && old.photo != null) { ids = [old.photo]; sp.items.splice(sp.items.indexOf(old), 1); at = sp.items.length; }
+    const o = { grp, user: true, box: true, bset: k }, items = cells.map(c => c.deco ? { id: uid(), kind: 'block', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, color: c.deco, shape: 'rect', opacity: 1, ...o } : photoItem(c, null, { shape: c.shape || 'rect', ...pen(), ...(c.lift ? { border: S.size.H * .012, borderColor: BO.stroke || '#ffffff', shadow: S.size.H * .01 } : {}), ...o })), left = ids.slice();
+    const P = items.filter(i => i.kind === 'photo'), hero = People.hero(left.slice(0, P.length)), use = left.splice(0, P.length);
+    [...P].sort((a, b) => b.w * b.h - a.w * a.h).forEach((c, j) => {   // highlighted photo in the biggest box, then by shape
+      if (!use.length) return; let b = 0, d = 1e9; use.forEach((id, q) => { const e = (j === 0 && id === hero ? -9 : 0) + Math.abs(Math.log(c.w / c.h / S.photos[id].ar)) + q * .01; if (e < d) { d = e; b = q; } }); c.photo = use.splice(b, 1)[0]; People.crop(c);
+    });
+    ids.filter(id => !left.includes(id)).forEach(id => S.pick.delete(id));
+    sp.items.splice(at < 0 ? sp.items.length : at, 0, ...items); S.cur = sp.sid; S.sel = (P.find(i => i.photo == null) || P[0]).id; S.multi = []; S.crop = false; syncIds(sp); renderAll();
+    const e = P.filter(i => i.photo == null).length; toast(`"${L(SETS[k][0], SETS[k][1])}" ${L('bantu', 'added')}` + (e ? ` · ${e} ${L('box khaali: Photos tab-alli photo click maadi', 'empty: click photos in the Photos tab')}` : ''), 5000, true); return P.length;
+  }
+  function setOpt(k, v) {
+    BO[k] = k === 'gap' ? v === 'true' : v; const it = selItem(), sp = curSp();
+    if (!it || it.bset == null) return renderProps();
+    if (k === 'stroke') { snap(true); of(sp, it).forEach(i => { if (i.kind === 'photo') Object.assign(i, pen()); }); drawSheet(sp); return renderProps(); }
+    addSet(it.bset);
+  }
+  /* for the assistant: the set that suits the words */
+  function pickSet(a) {
+    if (a.side) BO.side = /^l/i.test(a.side) ? 'L' : /^r/i.test(a.side) ? 'R' : 'F'; if (a.space != null) BO.gap = a.space !== false; if (a.stroke != null) BO.stroke = a.stroke;
+    const n = +a.count || 4, st = String(a.style || ''), name = { 1: '', 2: /wide|column/.test(st) ? '2 wide' : /small/.test(st) ? 'Big + small beside' : '2 tall', 3: /tall|row/.test(st) ? '3 tall' : /small/.test(st) ? '3 stacked, small' : /big/.test(st) ? 'Big + 2' : '3 stacked', 4: /small/.test(st) ? (/column|wide|tall/.test(st) ? '4 small in a column' : /row/.test(st) ? '4 small in a row' : '4 small boxes') : /tall|row/.test(st) ? '4 tall boxes' : /wide|column/.test(st) ? '4 wide boxes' : '4 big boxes', 5: /mix/.test(st) ? '5 mixed' : 'Big + 4', 6: '6 boxes', 9: '9 boxes' }[n], k = SETS.findIndex(s => s[1] === name); return k;
+  }
+
   /* a new design takes the photos of plain boxes back (decorated layouts stay) */
   const unbox = sp => { sp.items = sp.items.filter(i => !i.box); };
   function addBox(k) {
@@ -196,5 +252,5 @@ const Frames = (() => {
     drawSheet(sp); renderProps();
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) action(b.dataset.g); });
-  return { packs, slots, load, panel, bind, add, of, box, turn, props, action, local, stretch, frame, resize, more, unbox, pages, pageBox };
+  return { packs, slots, load, panel, bind, add, of, box, turn, props, action, local, stretch, frame, resize, more, unbox, addSet, pickSet, SETS, pages, pageBox };
 })();

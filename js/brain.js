@@ -21,7 +21,7 @@ NUMBERS: "place" = photo position on a sheet, counted from the left. "photo"/"ph
 ACTIONS (give only the fields you need):
 {"do":"choices","count":7,"designs":5,"highlight":2,"side":"left"} make a NEW sheet with that many photos: shows several designs to pick from. With "sheet":n or "sheet":"current" it shows other designs for that existing sheet. "photos":[3,4,9] or "selected" to name photos.
 {"do":"album","sheets":10} or {"do":"album","per_sheet":6}: put photos into a whole album. Options: "count", "shuffle":true (only if asked to mix the order), "photos":"all|selected|unused|people", "keep":true keeps existing sheets.
-{"do":"design","sheet":3,"which":"next|prev|random"} or "name":"Sheet 12" or a basic design name (${Object.values(DESIGNS).filter(d => d.basic).map(d => d.name).join(', ')}): change the design of a sheet at once.
+{"do":"design","sheet":3,"which":"next|prev|random"} or "name":"Sheet 12" or a basic design name (${Object.values(DESIGNS).filter(d => d.basic || d.premium).map(d => d.name).join(', ')}): change the design of a sheet at once.
 {"do":"highlight","place":2,"side":"left"} make one photo big.
 {"do":"people","op":"apply|add|on|off"} highlight chosen people on all sheets; "add" learns the faces in the selected photos.
 {"do":"star","photos":[5]} always give these photos the big place.
@@ -32,7 +32,7 @@ ACTIONS (give only the fields you need):
 {"do":"add_text","text":"Our Wedding","style":"${Object.keys(TEXT_PRESETS).join('|')}","position":"top|bottom|center with left|right","color":"gold","size":60}
 {"do":"edit_text","text":"new words","color":"red","size":"bigger|smaller|60","style":"gold","font":"...","position":"top left","find":"old words"}, {"do":"remove_text","all":true}
 {"do":"add_element","name":"${[...S.assets.values()].filter(a => a.builtin).map(a => a.name).join('|')}","position":"top right corner","color":"gold","size":"big|small"}
-{"do":"add_layout","count":2} decorated photo frame group. {"do":"frame_size","width":"bigger|smaller|12","height":"bigger|smaller|10"} width or height of the selected layout / photo box alone (numbers = inches); {"do":"frame_size","fit":true} box takes the photo shape so nothing is cut. {"do":"background","color":"cream"}, {"do":"accent","color":"purple"}, {"do":"remove_background_photo"}
+{"do":"add_layout","count":2} decorated photo frame group. {"do":"box_set","count":"2|3|4|5|6|9","side":"left|right|full","style":"tall|wide|small|big|row|column","stroke":"#111111 or empty","space":true} plain photo boxes filling one page. {"do":"design","which":"premium"} a rich decorated design. {"do":"frame_size","width":"bigger|smaller|12","height":"bigger|smaller|10"} width or height of the selected layout / photo box alone (numbers = inches); {"do":"frame_size","fit":true} box takes the photo shape so nothing is cut. {"do":"background","color":"cream"}, {"do":"accent","color":"purple"}, {"do":"remove_background_photo"}
 {"do":"item","op":"left|right|up|down|center|bigger|smaller|rotate|front|back|delete|duplicate|color","by":1,"color":"red"} for the selected item.
 {"do":"new_sheet"}, {"do":"duplicate_sheet","sheet":2}, {"do":"delete_sheet","sheet":[3,4]}, {"do":"move_sheet","sheet":5,"to":1}, {"do":"go","sheet":4}
 {"do":"size","value":"12x36"}, {"do":"quality","dpi":"300|400|600|auto"}, {"do":"export","format":"jpg|psd","sheet":"all"}, {"do":"save"}, {"do":"rename","name":"..."}
