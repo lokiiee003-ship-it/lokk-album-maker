@@ -37,7 +37,7 @@ const IO = (() => {
     let need = 300;
     for (const it of sp.items) {
       if (it.kind !== 'photo' || it.photo == null) continue;
-      const p = S.photos[it.photo], b = Math.min(it.border || 0, it.w / 3, it.h / 3);
+      const p = S.photos[it.photo], b = Render.inset(it);
       const r = Render.cover(p.ar, it.w - 2 * b, it.h - 2 * b, it.px, it.py, it.zoom);
       need = Math.max(need, p.w / r.w);
     }

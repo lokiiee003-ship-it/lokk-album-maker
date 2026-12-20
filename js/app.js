@@ -754,7 +754,7 @@ function pagePanel(sp) {
 }
 function photoInfo(it) {
   if (it.photo == null) return '<p class="hint">Khaali frame: left side photo click maadi.</p>';
-  const p = S.photos[it.photo], b = Math.min(it.border || 0, it.w / 3, it.h / 3), r = Render.cover(p.ar, it.w - 2 * b, it.h - 2 * b, 0, 0, it.zoom);
+  const p = S.photos[it.photo], b = Render.inset(it), r = Render.cover(p.ar, it.w - 2 * b, it.h - 2 * b, 0, 0, it.zoom);
   const dpi = Math.round(p.w / r.w);
   return `<p class="hint">${p.name} · ${p.w}×${p.h} px · ee frame-alli <b style="color:${dpi < 200 ? '#f5b400' : '#6ee7a0'}">${dpi} DPI</b>${dpi < 200 ? ' (frame dodda, print swalpa soft aagbahudu)' : ''}</p>`;
 }
@@ -831,7 +831,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       <div class="btnrow"><button data-do="del" class="danger">✕ Remove from sheet</button></div>
       ${it.grp ? '' : Frames.pages('data-do')}
       ${row('Zoom', num('zoom', it.zoom, 1, 4, .02))}
-      ${row('Shape', `<select data-k="shape" data-t="str">${Object.entries(Render.SHAPES).map(([k, n]) => `<option value="${k}"${it.shape === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}
+      ${row('Shape', `<select data-k="shape" data-t="str">${Render.SHAPES[it.shape] ? '' : `<option value="${it.shape || 'rect'}" selected>${L('Vishesha', 'Special')}</option>`}${Object.entries(Render.SHAPES).map(([k, n]) => `<option value="${k}"${it.shape === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}
       ${row('Frame width', num('border', it.border, 0, H * .06, .005))}
       ${row('Frame colour', colorIn('borderColor', it.borderColor, sp))}
       ${row('Shadow', num('shadow', it.shadow, 0, H * .04, .002))}
@@ -865,7 +865,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       ${common(it)}${arrange}`;
   } else if (it.kind === 'block') {
     el.innerHTML = `<h3>Colour block</h3>${row('Colour', colorIn('color', it.color, sp))}${tokenBtns('color')}
-      ${row('Shape', `<select data-k="shape" data-t="str">${Object.entries(Render.SHAPES).map(([k, n]) => `<option value="${k}"${it.shape === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}
+      ${row('Shape', `<select data-k="shape" data-t="str">${Render.SHAPES[it.shape] ? '' : `<option value="${it.shape || 'rect'}" selected>${L('Vishesha', 'Special')}</option>`}${Object.entries(Render.SHAPES).map(([k, n]) => `<option value="${k}"${it.shape === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}
       ${common(it)}${arrange}`;
   }
 }
@@ -1106,7 +1106,7 @@ main.addEventListener('pointermove', e => {
     for (const gx of [W / 4, W / 2, W * 3 / 4]) if (Math.abs(cx - gx) < tol) it.x = gx - it.w / 2;
     if (Math.abs(cy - H / 2) < tol) it.y = H / 2 - it.h / 2;
   } else if (drag.mode === 'pan') {
-    const b = Math.min(it.border || 0, it.w / 3, it.h / 3), r = Render.cover(S.photos[it.photo].ar, it.w - 2 * b, it.h - 2 * b, 0, 0, it.zoom);
+    const b = Render.inset(it), r = Render.cover(S.photos[it.photo].ar, it.w - 2 * b, it.h - 2 * b, 0, 0, it.zoom);
     const ox = r.w - (it.w - 2 * b), oy = r.h - (it.h - 2 * b);
     // drag direction is in sheet space; rotate it into the photo's own frame
     const a = -(it.rot || 0) * Math.PI / 180, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
@@ -1127,7 +1127,7 @@ main.addEventListener('pointermove', e => {
     let w = sgn[0] ? Math.max(mn, sgn[0] * (d[0] * u[0] + d[1] * u[1])) : orig.w, h = sgn[1] ? Math.max(mn, sgn[1] * (d[0] * v[0] + d[1] * v[1])) : orig.h;
     const crop = S.crop && it.kind === 'photo' && it.photo != null;
     if (crop) {   // the frame cannot leave the photo
-      const b = Math.min(orig.border || 0, orig.w / 3, orig.h / 3), r = Render.cover(S.photos[it.photo].ar, orig.w - 2 * b, orig.h - 2 * b, orig.px, orig.py, orig.zoom);
+      const b = Render.inset(orig), r = Render.cover(S.photos[it.photo].ar, orig.w - 2 * b, orig.h - 2 * b, orig.px, orig.py, orig.zoom);
       w = Math.min(w, sgn[0] < 0 ? orig.w - r.x : r.x + r.w + 2 * b); h = Math.min(h, sgn[1] < 0 ? orig.h - r.y : r.y + r.h + 2 * b);
     } else if (sgn[0] && sgn[1] && (it.kind === 'text' || it.kind === 'art' || e.shiftKey)) { const s = Math.max(w / orig.w, h / orig.h); w = orig.w * s; h = orig.h * s; }
     const cx = anc[0] + u[0] * sgn[0] * w / 2 + v[0] * sgn[1] * h / 2, cy = anc[1] + u[1] * sgn[0] * w / 2 + v[1] * sgn[1] * h / 2;
@@ -1333,7 +1333,7 @@ function initTop() {
 
 async function init() {
   initTop();
-  ORNAMENTS.forEach(o => S.assets.set(o.id, o)); PREMIUM_ART.forEach(o => S.assets.set(o.id, o));
+  ORNAMENTS.forEach(o => S.assets.set(o.id, o)); PREMIUM_ART.forEach(o => S.assets.set(o.id, o)); BOXSETS.MASKS.forEach(o => S.assets.set(o.id, o));
   Frames.load(); Sheets.load();
   if (await DB.open()) {
     for (const a of (await DB.all('assets')) || []) { if (a.pack && S.assets.has(a.id)) continue; a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }

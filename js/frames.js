@@ -88,7 +88,7 @@ const Frames = (() => {
   }
   /* a layout seen straight, even when it is turned: its parts, its box, and the way back */
   function local(ms) {
-    const r = ms[0].rot || 0, keep = ms.map(i => ({ ...i })), b = box(ms), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const r = (ms[0].rot || 0) - (ms[0].rot0 || 0), keep = ms.map(i => ({ ...i })), b = box(ms), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     if (r) turn(ms.map((i, k) => ({ i, o: keep[k] })), cx, cy, -r);
     const parts = ms.map(i => ({ i, o: { ...i } })), bx = box(ms); ms.forEach((i, k) => Object.assign(i, keep[k]));
     return { r, cx, cy, parts, box: bx };
@@ -156,7 +156,7 @@ const Frames = (() => {
   const grid_ = (b, r, c, g) => col_(b, Array(r).fill(1), g).flatMap(x => row_(x, Array(c).fill(1), g)), at_ = (b, x, y, w, h) => ({ x: b.x + b.w * x, y: b.y + b.h * y, w: b.w * w, h: b.h * h });
   const sq_ = (b, cx, cy, k) => { const d = Math.min(b.w, b.h) * k; return { x: b.x + b.w * cx - d / 2, y: b.y + b.h * cy - d / 2, w: d, h: d, shape: 'circle' }; };
   const D_ = (c, color) => ({ ...c, deco: color });
-  const SETS = [
+  const SETS0 = [
     ['4 uddha box', '4 tall boxes', (b, g) => row_(b, [1, 1, 1, 1], g)], ['4 agala box', '4 wide boxes', (b, g) => col_(b, [1, 1, 1, 1], g)], ['4 dodda box', '4 big boxes', (b, g) => grid_(b, 2, 2, g)],
     ['4 chikka line', '4 small in a row', (b, g) => row_(at_(b, 0, .34, 1, .32), [1, 1, 1, 1], g)], ['4 chikka column', '4 small in a column', (b, g) => col_(at_(b, .36, 0, .28, 1), [1, 1, 1, 1], g)], ['4 chikka box', '4 small boxes', (b, g) => grid_(at_(b, .24, .22, .52, .56), 2, 2, g)],
     ['Dodda + chikka', 'Big + small beside', (b, g) => { const [l, r] = row_(b, [2.5, 1], g); return [l, at_(r, 0, .3, 1, .4)]; }], ['Chikka + dodda', 'Small + big', (b, g) => { const [l, r] = row_(b, [1, 2.5], g); return [at_(l, 0, .3, 1, .4), r]; }], ['Dodda, kelage chikka', 'Big, small below', (b, g) => { const [t, d] = col_(b, [2.6, 1], g); return [t, at_(d, .34, 0, .32, 1)]; }],
@@ -168,21 +168,47 @@ const Frames = (() => {
     ['Side patti + 3', 'Side panel + 3', (b, g, P) => [D_(at_(P, 0, 0, .3, 1), '@accent'), D_(at_(P, .325, 0, .012, 1), '@accent'), ...col_(at_(P, .12, .07, .52, .86), [1, 1, 1], g || P.h * .012)]], ['Side patti + dodda', 'Side panel + big', (b, g, P) => [D_(at_(P, .62, 0, .38, 1), '@light'), D_(at_(P, .94, 0, .06, 1), '@accent'), at_(P, .08, .1, .74, .8)]], ['Colour patti + 4', 'Colour band + 4', (b, g, P) => [D_(at_(P, 0, .3, 1, .4), '@accent'), D_(at_(P, 0, .27, 1, .012), '@accent'), D_(at_(P, 0, .718, 1, .012), '@accent'), ...row_(at_(P, .05, .16, .9, .68), [1, 1, 1, 1], g || P.h * .01)]],
     ['Dodda + circle', 'Big + circle', (b, g, P) => [at_(P, 0, 0, 1, 1), { ...sq_(P, .76, .72, .42), lift: 1 }]], ['Circle + 2', 'Circle + 2', (b, g, P) => [D_(at_(P, 0, 0, .34, 1), '@light'), sq_(P, .36, .5, .72), ...col_(at_(P, .72, .12, .24, .76), [1, 1], g || P.h * .012)]], ['Frame + 2', 'Frame + 2', (b, g, P) => [D_(at_(P, .04, .06, .92, .88), '@accent'), D_(at_(P, .048, .073, .904, .854), '#ffffff'), ...row_(at_(P, .1, .15, .8, .7), [1, 1], g || P.h * .012)]],
   ];
-  const BO = { side: 'R', stroke: '', gap: true }, pageOf = () => { const { W, H } = S.size; return { x: BO.side === 'R' ? W / 2 : 0, y: 0, w: BO.side === 'F' ? W : W / 2, h: H }; };
-  function cellsOf(k) { const P = pageOf(), m = BO.gap ? P.h * .06 : 0; return SETS[k][2]({ x: P.x + m, y: m, w: P.w - 2 * m, h: P.h - 2 * m }, BO.gap ? P.h * .03 : 0, P); }
+  const SETS = [...SETS0.map((s, i) => [s[0], s[1], i < 24 ? 'simple' : 'deco', s[2]]), ...BOXSETS.list];
+  const BO = { side: 'R', stroke: '', gap: true, kind: '' }, pageOf = () => { const { W, H } = S.size; return { x: BO.side === 'R' ? W / 2 : 0, y: 0, w: BO.side === 'F' ? W : W / 2, h: H }; };
+  const CC = new Map();
+  function cellsOf(k) {
+    const P = pageOf(), key = [k, BO.side, BO.gap, S.size.W, S.size.H].join('|'); if (CC.has(key)) return CC.get(key);
+    const m = BO.gap ? P.h * .06 : 0, c = SETS[k][3]({ x: P.x + m, y: m, w: P.w - 2 * m, h: P.h - 2 * m }, BO.gap ? P.h * .03 : 0, P, BO.side).filter(Boolean); CC.set(key, c); return c;
+  }
+  const isPhoto = c => !c.deco && !c.art && !c.text, nPhotos = k => cellsOf(k).filter(isPhoto).length;
+  /* small picture of a set: forms with fewer points */
+  const thin = d => d.replace(/^p:/, '').split('Z').filter(Boolean).map(sub => { const q = sub.replace(/^M/, '').split('L'), st = Math.max(1, Math.floor(q.length / 36)); return 'M' + q.filter((_, i) => i % st === 0).map(v => v.split(' ').map(n => (+n).toFixed(3)).join(' ')).join('L') + 'Z'; }).join('');
+  const TH = new Map();
+  function thumb(i, ac) {
+    const { W, H } = S.size, key = [i, BO.side, BO.gap, BO.stroke, ac, W, H].join('|'); if (TH.has(key)) return TH.get(key);
+    const pal = Color.palette(ac), fill = c => c.deco ? (c.deco[0] === '@' ? pal[c.deco.slice(1)] : c.deco) : '#e11d2e', sw = H * .012;
+    const one = c => { const tr = `translate(${r3(c.x)} ${r3(c.y)})${c.rot ? ` rotate(${c.rot} ${r3(c.w / 2)} ${r3(c.h / 2)})` : ''}`;
+      if (c.text) return `<rect x="${r3(c.cx - c.size * c.text.length * .22)}" y="${r3(c.y + c.size * .25)}" width="${r3(c.size * c.text.length * .44)}" height="${r3(c.size * .45)}" rx="${r3(c.size * .2)}" fill="#888"/>`;
+      if (c.art) { const a = S.assets.get(c.art); return a ? `<image href="${a.url}" transform="${tr}" width="${r3(c.w)}" height="${r3(c.h)}" opacity=".7"/>` : ''; }
+      const d = c.shape && (c.shape.startsWith('p:') || Render.PATHS[c.shape]) ? thin(c.shape.startsWith('p:') ? c.shape : Render.shapePath(c.shape, 1, 1)) : null, path = d ? `<path transform="${tr} scale(${r3(c.w)} ${r3(c.h)})" d="${d}" fill="${fill(c)}" fill-rule="nonzero"${!c.deco && (BO.stroke || c.lift) ? ` stroke="${c.lift ? '#fff' : BO.stroke}" stroke-width="${r3(sw * 2 / Math.min(c.w, c.h))}" vector-effect="non-scaling-stroke"` : ''}/>` : `<path transform="${tr}" d="${Render.shapePath(c.shape || 'rect', c.w, c.h)}" fill="${fill(c)}"${c.deco ? '' : ` stroke="${c.lift ? '#fff' : BO.stroke || 'none'}" stroke-width="${r3(sw * (c.lift ? 1.6 : 1))}"`}/>`;
+      return c.mask ? path.replace('fill="#e11d2e"', 'fill="#e11d2e" opacity=".55"') : path; };
+    const cs = cellsOf(i), html = `<svg viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${[...cs.filter(c => c.deco && !c.top), ...cs.filter(isPhoto), ...cs.filter(c => (c.deco && c.top) || c.art || c.text)].map(one).join('')}<path d="M${W / 2} 0V${H}" stroke="#999" stroke-width="${W / 300}"/></svg>`;
+    TH.set(key, html); return html;
+  }
   const pen = () => BO.stroke ? { border: S.size.H * .007, borderColor: BO.stroke } : { border: 0 };
   function sets() {
     const { W, H } = S.size, ac = curSp() ? curSp().accent : S.theme, seg = (k, l) => `<div class="seg">${l.map(([v, n]) => `<button class="small${BO[k] === v ? ' on' : ''}" data-bo="${k}" data-bv="${v}">${n}</button>`).join('')}</div>`, it = selItem();
     return `<details class="card bxs sets"${S.setOpen === false ? '' : ' open'}><summary><b>Box sets</b> <span class="tag">${SETS.length}</span></summary><p class="hint">${it && it.bset != null ? L('Bere set click maadidre ide photos adralli barutte.', 'Click another set to move the same photos into it.') : L('Photos ✓ maadi, set click maadi. Photo illade idre khaali boxes barutte.', 'Tick photos, then click a set. Without photos you get empty boxes.')}</p>
       ${seg('side', [['L', 'Left side'], ['R', 'Right side'], ['F', 'Full sheet']])}${seg('gap', [[true, L('Space ide', 'With space')], [false, L('Space illa', 'No space')]])}${seg('stroke', [['', L('Stroke illa', 'No stroke')], ['#ffffff', 'White'], ['#111111', 'Black'], ['#b8893b', 'Gold']])}
-      <div class="bxg">${SETS.map((b, i) => `<button data-set="${i}" class="${it && it.bset === i ? 'on' : ''}" title="${L(b[0], b[1])}"><svg viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${cellsOf(i).map(c => `<path transform="translate(${c.x} ${c.y})" d="${Render.shapePath(c.shape || 'rect', c.w, c.h)}" fill="${c.deco ? c.deco[0] === '@' ? Color.palette(ac)[c.deco.slice(1)] : c.deco : '#e11d2e'}" stroke="${c.deco ? 'none' : BO.stroke || (BO.gap ? 'none' : '#fff')}" stroke-width="${BO.stroke ? H * .03 : H * .015}"/>`).join('')}<path d="M${W / 2} 0V${H}" stroke="#999" stroke-width="${W / 300}"/></svg><span>${L(b[0], b[1])}</span></button>`).join('')}</div></details>`;
+      <div class="chips">${BOXSETS.kinds.map(([k, kn, en]) => `<button class="fchip${BO.kind === k ? ' on' : ''}" data-bo="kind" data-bv="${k}">${L(kn, en)} (${k ? SETS.filter(s => s[2] === k).length : SETS.length})</button>`).join('')}</div>
+      <div class="bxg">${SETS.map((b, i) => [b, i]).filter(([b]) => !BO.kind || b[2] === BO.kind).map(([b, i]) => `<button data-set="${i}" class="${it && it.bset === i ? 'on' : ''}" title="${L(b[0], b[1])} · ${nPhotos(i)} photo">${thumb(i, ac)}<span>${L(b[0], b[1])}</span></button>`).join('')}</div></details>`;
   }
   function addSet(k) {
     let sp = curSp(); snap(true); if (!sp) { sp = { sid: uid(), ids: [], design: 'blank', v: 0, accent: S.theme, bg: '#ffffff', items: [] }; S.spreads.push(sp); }
     const old = selItem(), pick = [...S.pick].filter(id => S.photos[id] && !S.photos[id].removed), grp = 'g' + uid(), cells = cellsOf(k); let ids = pick, at = sp.items.length;
-    if (old && old.bset != null) { const ms = of(sp, old); at = sp.items.indexOf(ms[0]); ids = [...ms.filter(i => i.kind === 'photo' && i.photo != null).map(i => i.photo), ...pick]; sp.items = sp.items.filter(i => !ms.includes(i)); }
+    if (old && old.bset != null) { const ms = of(sp, old); at = sp.items.indexOf(ms[0]); ids = [...ms.filter(i => i.kind === 'photo' && i.photo != null).map(i => i.photo), ...pick]; sp.items = sp.items.filter(i => !ms.includes(i) && !(i.tgrp === old.grp && i.text === i.t0)); }
     else if (!pick.length && old && old.kind === 'photo' && !old.grp && old.photo != null) { ids = [old.photo]; sp.items.splice(sp.items.indexOf(old), 1); at = sp.items.length; }
-    const o = { grp, user: true, box: true, bset: k }, items = cells.map(c => c.deco ? { id: uid(), kind: 'block', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, color: c.deco, shape: 'rect', opacity: 1, ...o } : photoItem(c, null, { shape: c.shape || 'rect', ...pen(), ...(c.lift ? { border: S.size.H * .012, borderColor: BO.stroke || '#ffffff', shadow: S.size.H * .01 } : {}), ...o })), left = ids.slice();
+    const o = { grp, user: true, box: true, bset: k }, H = S.size.H, tilt = c => c.rot ? { rot: c.rot, rot0: c.rot } : {};
+    const make = c => c.text ? (() => { const t = makeText(c.preset || 'script', c.cx, c.y, H, c.text); Object.assign(t, { size: c.size, user: true, tgrp: grp, t0: c.text }, c.color ? { color: c.color } : {}); fitText(t); t.x = c.cx - t.w / 2; return t; })()
+      : c.art ? { id: uid(), kind: 'art', asset: c.art, x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, opacity: 1, tint: c.tint || null, flip: false, ...o, ...tilt(c) }
+      : c.deco ? { id: uid(), kind: 'block', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, color: c.deco, shape: c.shape || 'rect', opacity: c.opacity ?? 1, ...o, ...tilt(c) }
+      : photoItem(c, null, { shape: c.shape || 'rect', ...(c.mask ? { mask: c.mask } : pen()), ...(c.lift ? { border: H * .012, borderColor: BO.stroke || '#ffffff', shadow: H * .01 } : {}), ...o, ...tilt(c) });
+    const items = [...cells.filter(c => c.deco && !c.top), ...cells.filter(isPhoto), ...cells.filter(c => (c.deco && c.top) || c.art || c.text)].map(make), left = ids.slice();
     const P = items.filter(i => i.kind === 'photo'), hero = People.hero(left.slice(0, P.length)), use = left.splice(0, P.length);
     [...P].sort((a, b) => b.w * b.h - a.w * a.h).forEach((c, j) => {   // highlighted photo in the biggest box, then by shape
       if (!use.length) return; let b = 0, d = 1e9; use.forEach((id, q) => { const e = (j === 0 && id === hero ? -9 : 0) + Math.abs(Math.log(c.w / c.h / S.photos[id].ar)) + q * .01; if (e < d) { d = e; b = q; } }); c.photo = use.splice(b, 1)[0]; People.crop(c);
@@ -192,11 +218,13 @@ const Frames = (() => {
     const e = P.filter(i => i.photo == null).length; toast(`"${L(SETS[k][0], SETS[k][1])}" ${L('bantu', 'added')}` + (e ? ` · ${e} ${L('box khaali: Photos tab-alli photo click maadi', 'empty: click photos in the Photos tab')}` : ''), 5000, true); return P.length;
   }
   function setOpt(k, v) {
-    BO[k] = k === 'gap' ? v === 'true' : v; const it = selItem(), sp = curSp();
+    BO[k] = k === 'gap' ? v === 'true' : v; if (k === 'kind') { renderProps(); return; } const it = selItem(), sp = curSp();
     if (!it || it.bset == null) return renderProps();
-    if (k === 'stroke') { snap(true); of(sp, it).forEach(i => { if (i.kind === 'photo') Object.assign(i, pen()); }); drawSheet(sp); return renderProps(); }
+    if (k === 'stroke') { snap(true); of(sp, it).forEach(i => { if (i.kind === 'photo' && !i.mask && !i.shadow) Object.assign(i, pen()); }); drawSheet(sp); return renderProps(); }
     addSet(it.bset);
   }
+  /* a set by its name, or the longest name inside some words */
+  function findSet(t) { t = ' ' + String(t).toLowerCase().replace(/[^a-z0-9+ ]/g, ' ').replace(/\s+/g, ' ') + ' '; let best = -1, bl = 0; SETS.forEach((s, i) => [s[0], s[1]].forEach(n => { n = n.toLowerCase().replace(/[^a-z0-9+ ]/g, ' ').replace(/\s+/g, ' ').trim(); if (n.length > bl && n.length > 4 && t.includes(' ' + n + ' ')) { best = i; bl = n.length; } })); return best; }
   /* for the assistant: the set that suits the words */
   function pickSet(a) {
     if (a.side) BO.side = /^l/i.test(a.side) ? 'L' : /^r/i.test(a.side) ? 'R' : 'F'; if (a.space != null) BO.gap = a.space !== false; if (a.stroke != null) BO.stroke = a.stroke;
@@ -204,7 +232,7 @@ const Frames = (() => {
   }
 
   /* a new design takes the photos of plain boxes back (decorated layouts stay) */
-  const unbox = sp => { sp.items = sp.items.filter(i => !i.box); };
+  const unbox = sp => { sp.items = sp.items.filter(i => !i.box && !(i.tgrp && i.text === i.t0)); };
   function addBox(k) {
     const b = BOX[k], r = boxOf(b), all = b[4] === 1 && b[5] === 1; let sp = curSp(); snap(true);
     if (!sp) { sp = { sid: uid(), ids: [], design: 'blank', v: 0, accent: S.theme, bg: '#ffffff', items: [] }; S.spreads.push(sp); }
@@ -252,5 +280,5 @@ const Frames = (() => {
     drawSheet(sp); renderProps();
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) action(b.dataset.g); });
-  return { packs, slots, load, panel, bind, add, of, box, turn, props, action, local, stretch, frame, resize, more, unbox, addSet, pickSet, SETS, pages, pageBox };
+  return { packs, slots, load, panel, bind, add, of, box, turn, props, action, local, stretch, frame, resize, more, unbox, addSet, pickSet, findSet, nPhotos, SETS, pages, pageBox };
 })();

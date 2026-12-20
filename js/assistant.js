@@ -55,6 +55,7 @@ const Assist = (() => {
     if (del && has(new RegExp(`${SHEET}`)) && !has(new RegExp(PIC)) && !has(/text|title|background|element/)) return { do: 'delete_sheet', sheet: sheet ?? 'current' };
     if (has(/^ (?:hosa|new|ondu hosa|add|make)(?: a| ondu)?(?: new| hosa| khaali| empty| blank)? ?sheets? (?:madu |maadu |add madu |beku |kodu )?$/)) return { do: 'new_sheet' };
     if (has(/duplicate|\bcopy\b/) && has(new RegExp(SHEET))) return { do: 'duplicate_sheet', sheet };
+    const fs = !del && Frames.findSet(t); if (fs >= 0 && fs !== false) return { do: 'box_set', name: Frames.SETS[fs][1], side: has(/full sheet|whole|eradu side/) ? 'full' : side, sheet };
     const bx = one(/(\d) (?:\S+ )?box(?:es)?\b/);
     if (bx > 1 && !del) return { do: 'box_set', count: bx, side: has(/full sheet|whole|eradu side/) ? 'full' : side, style: [has(/chikk|sanna|small/) && 'small', has(/vertical|virtical|uddha|\btall/) && 'tall', has(/width|wedth|agala|\bwide/) && 'wide', has(/\bline\b|\brow\b/) && 'row', has(/column|kelage/) && 'column', has(/dod+|\bbig/) && 'big'].filter(Boolean).join(' ') || undefined, stroke: has(/stro?c?k|border|outline/) ? (has(/(?:without|no) (?:stro?c?k|border|outline)|(?:stro?c?ke?|border|outline) (?:illa|illade|beda)/) ? '' : colour || '#111111') : undefined, space: has(/space|gap/) ? !has(/(?:without|no) (?:space|gap)|(?:space|gap) (?:illa|illade|beda)/) : undefined, sheet };
     if (has(/premium|rich design|grand design/) && has(/design|desing|sheet|madu|maadu|beku|haku/) && !/\d/.test(t)) return { do: 'design', which: 'premium', sheet };

@@ -191,7 +191,7 @@ const Act = (() => {
       show(L2[0]); if (L2.length === 1) S.sel = it.id; return L(`${el.name} ${where(L2)}-alli haakide`, `${el.name} added to ${where(L2)}`);
     },
     async box_set(a) {
-      const k = Frames.pickSet(a), n = int(a.count) || 4; if (k < 0) no(`${n} box set illa (2, 3, 4, 5, 6, 9 ide).`, `There is no set of ${n} boxes (2, 3, 4, 5, 6, 9 exist).`); if (a.sheet != null) show(one(a));
+      const k = a.name ? Frames.findSet(a.name) : Frames.pickSet(a), n = k >= 0 ? Frames.nPhotos(k) : int(a.count) || 4; if (a.name && k < 0) no(`"${esc(a.name)}" box set illa.`, `There is no box set called "${esc(a.name)}".`); if (k < 0) no(`${n} box set illa (2, 3, 4, 5, 6, 9 ide).`, `There is no set of ${n} boxes (2, 3, 4, 5, 6, 9 exist).`); if (a.sheet != null) show(one(a));
       const it = selItem(); if (!S.pick.size && !(it && it.bset != null)) { S.sel = null; photoIds(a, 'unused').slice(0, n).forEach(i => S.pick.add(i)); }
       Frames.addSet(k); return L(`${n} box haakide`, `Added ${n} boxes`);
     },

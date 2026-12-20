@@ -271,3 +271,5 @@ button, .top label { white-space: nowrap; }
 .sets .seg { margin-bottom: 6px; }
 .bxg button.on { border-color: var(--red); }
 .frames.shs .frm.wide { grid-column: 1 / -1; }
+.sets .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.sets .bxg button svg { overflow: hidden; }

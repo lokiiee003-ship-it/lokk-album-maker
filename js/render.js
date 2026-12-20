@@ -2,10 +2,12 @@
    Both use the same shape paths and crop maths so the export matches the screen. */
 const Render = (() => {
   const SHAPES = { rect: 'Square', round: 'Rounded', capsule: 'Capsule', circle: 'Circle / oval', arch: 'Arch top', archdown: 'Arch bottom',
-    dR: 'D shape right', dL: 'D shape left', diagR: 'Diagonal right', diagL: 'Diagonal left', leaf: 'Leaf' };
+    dR: 'D shape right', dL: 'D shape left', diagR: 'Diagonal right', diagL: 'Diagonal left', leaf: 'Leaf' }, PATHS = {};
 
   function shapePath(s, w, h, ox = 0, oy = 0) {
     const X = v => (ox + v).toFixed(4), Y = v => (oy + v).toFixed(4), n = v => v.toFixed(4);
+    const free = s && s.startsWith('p:') ? s.slice(2) : PATHS[s];   // a drawn form in a 0..1 box
+    if (free) { let k = 0; return free.replace(/-?\d*\.?\d+(?:e-?\d+)?/g, v => (k++ % 2 ? Y(+v * h) : X(+v * w))); }
     const rr = r => { r = Math.min(r, w / 2, h / 2);
       return `M${X(r)} ${Y(0)}H${X(w - r)}A${n(r)} ${n(r)} 0 0 1 ${X(w)} ${Y(r)}V${Y(h - r)}A${n(r)} ${n(r)} 0 0 1 ${X(w - r)} ${Y(h)}H${X(r)}A${n(r)} ${n(r)} 0 0 1 ${X(0)} ${Y(h - r)}V${Y(r)}A${n(r)} ${n(r)} 0 0 1 ${X(r)} ${Y(0)}Z`; };
     switch (s) {
@@ -43,7 +45,9 @@ const Render = (() => {
     const p = Color.palette(sp.accent || '#9b7bd1');
     return p[c.slice(1)] || p.accent;
   };
-  const border = it => Math.max(0, Math.min(it.border || 0, it.w / 3, it.h / 3));
+  /* drawn forms get their frame as a line along the edge (inside), so the photo fills the whole form */
+  const drawn = it => !!(it.shape && (it.shape.startsWith('p:') || PATHS[it.shape])) && !it.mask;
+  const border = it => drawn(it) ? 0 : Math.max(0, Math.min(it.border || 0, it.w / 3, it.h / 3)), pen = it => drawn(it) ? Math.max(0, it.border || 0) : 0;
 
   /* ---------- SVG ---------- */
   function svgItem(sp, it, pre) {
@@ -69,6 +73,7 @@ const Render = (() => {
         s += `<rect x="${b}" y="${b}" width="${w - 2 * b}" height="${h - 2 * b}" fill="#d6d6d6"/><text x="${w / 2}" y="${h / 2}" font-size="${Math.min(w, h) * .12}" text-anchor="middle" dominant-baseline="middle" fill="#888" font-family="sans-serif">+ photo</text>`;
       }
       if (it.fade) s += `<rect x="${b}" y="${b}" width="${w - 2 * b}" height="${h - 2 * b}" fill="#fff" opacity="${it.fade}"/>`;
+      if (pen(it)) s += `<path d="${outer}" fill="none" stroke="${col(it.borderColor, sp)}" stroke-width="${2 * pen(it)}"/>`;
       s += `</g>`;
     } else if (it.kind === 'text') {
       const lines = textLines(it), anchor = { left: 'start', center: 'middle', right: 'end' }[it.align], ax = it.align === 'left' ? 0 : it.align === 'center' ? w / 2 : w;
@@ -159,6 +164,7 @@ const Render = (() => {
         t.drawImage(await loadImage(mask.url), 0, 0, iw, ih);
         ctx.drawImage(tmp, b, b);
       } else { ctx.save(); ctx.clip(inner); ctx.drawImage(tmp, b, b); ctx.restore(); }
+      if (pen(it)) { ctx.save(); ctx.clip(outer); ctx.lineWidth = 2 * pen(it) * k; ctx.strokeStyle = col(it.borderColor, sp); ctx.stroke(outer); ctx.restore(); }
       tmp.width = tmp.height = 0;
     } else if (it.kind === 'text') {
       const lines = textLines(it), size = it.size * k;
@@ -197,5 +203,5 @@ const Render = (() => {
     return x1 - x0 < 1 || y1 - y0 < 1 ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
-  return { cropTo, SHAPES, shapePath, cover, svgSpread, svgItem, svgOverlay, drawItem, itemBounds, canvas, col, loadImage };
+  return { cropTo, PATHS, inset: border, SHAPES, shapePath, cover, svgSpread, svgItem, svgOverlay, drawItem, itemBounds, canvas, col, loadImage };
 })();
