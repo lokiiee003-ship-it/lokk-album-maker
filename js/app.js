@@ -215,7 +215,9 @@ function build(sp, idx = S.spreads.indexOf(sp)) {
   }
   if (sp.design === 'pages') return buildPages(sp);
   if (!sp.ids.length && sp.design !== 'blank') { sp.items = sp.items.filter(i => i.kind !== 'photo'); return; }
-  const out = DESIGNS[sp.design].build({ list: sp.ids.map(id => ({ id, ar: S.photos[id].ar })), W, H, v: sp.v, idx: Math.max(0, idx) });
+  const inFrames = new Set(sp.items.filter(i => i.user && i.kind === 'photo').map(i => i.photo)), free = sp.ids.filter(id => !inFrames.has(id));
+  if (!free.length && sp.design !== 'blank') { sp.items = sp.items.filter(i => i.user); return; }
+  const out = DESIGNS[sp.design].build({ list: free.map(id => ({ id, ar: S.photos[id].ar })), W, H, v: sp.v, idx: Math.max(0, idx) });
   sp.bg = out.bg; sp.items = [...out.items, ...sp.items.filter(i => i.user)];   // text / elements you added stay
 }
 /* ---------- page mode: left page and right page designed separately ---------- */
@@ -506,7 +508,7 @@ function renderTab() {
   } else if (S.tab === 'designs') {
     const sp = curSp();
     const sws = sp ? Color.swatches(sp.ids.map(id => S.photos[id].hist), 6) : [];
-    body.innerHTML = `<h3>Sheet design</h3><p class="hint">Click = current sheet-ge apply. Same design-alli bere layout beku andre sheet mele "Layout ▶".</p>
+    body.innerHTML = Frames.panel() + `<h3>Sheet design</h3><p class="hint">Click = current sheet-ge apply. Same design-alli bere layout beku andre sheet mele "Layout ▶".</p>
       <div class="designs">${Object.entries(DESIGNS).map(([k, d]) => `<button data-design="${k}" class="${sp && sp.design === k ? 'on' : ''}">${d.name}</button>`).join('')}</div>
       <div class="btnrow"><button id="mixAll">Mix designs on all sheets</button><button id="allSame">This design on all sheets</button></div>
       <h3>Colour</h3>
@@ -515,6 +517,7 @@ function renderTab() {
       <div class="btnrow"><input type="color" id="theme" value="${S.theme}"><button id="applyCol">Apply colour to all sheets</button></div>
       <div class="swatches">${['#9b7bd1', '#7d8f69', '#5f8a83', '#8a8d93', '#b08a96', '#c8a46b', '#7b2d3b', '#2f3e46', '#d98e6b', '#4a6fa5'].map(c => `<span class="sw" data-theme="${c}" style="background:${c}"></span>`).join('')}</div>
       ${sws.length ? `<h3>This sheet's photo colours</h3><div class="swatches">${sws.map(c => `<span class="sw" data-sheetcol="${c}" style="background:${c}" title="${c}"></span>`).join('')}</div>` : ''}`;
+    Frames.bind(body);
     body.querySelectorAll('[data-design]').forEach(b => b.onclick = () => { const sp = curSp(); if (!sp) return; snap(true); sp.design = b.dataset.design; sp.v = 0; build(sp); S.sel = null; drawSheet(sp); renderAll(); });
     $('#mixAll').onclick = () => { snap(true); S.spreads.forEach((sp, i) => { sp.design = pickDesign(sp.ids.length, i); sp.v = 0; }); rebuildAll(); renderAll(); };
     $('#allSame').onclick = () => { const sp = curSp(); if (!sp) return; snap(true); S.spreads.forEach(s => { s.design = sp.design; s.v = 0; }); rebuildAll(); renderAll(); };
@@ -693,6 +696,7 @@ function renderProps() {
   if (!sp) { el.innerHTML = undoRow + '<h3>Start</h3><p class="hint">Left side "Upload photos" click maadi, athava 📁 Projects-inda hale album open maadi.</p>'; return; }
   const idx = S.spreads.indexOf(sp);
   renderPropsInner(el, sp, it, idx, W, H);
+  if (it && it.grp && !multiItems().length) el.insertAdjacentHTML('afterbegin', Frames.props(sp, it));
   el.insertAdjacentHTML('afterbegin', undoRow);
 }
 function multiAction(d) {
@@ -905,7 +909,8 @@ main.addEventListener('click', e => {
   else if (a === 'fit') { sp.v = 0; build(sp, i); S.sel = null; drawSheet(sp); toast('Sheet photos-ge match aago layout bantu'); }
   else if (a === 'minus') {
     if (sp.ids.length <= 1) return;
-    const id = sp.ids.pop();
+    const inF = new Set(sp.items.filter(x => x.user && x.kind === 'photo').map(x => x.photo)), id = [...sp.ids].reverse().find(x => !inF.has(x));
+    if (id == null) return; sp.ids.splice(sp.ids.indexOf(id), 1);
     if (!S.spreads[i + 1]) S.spreads.push({ sid: uid(), ids: [], design: 'clean', v: 0, accent: sp.accent, bg: '#ffffff', items: [] });
     const nx = S.spreads[i + 1]; nx.ids.unshift(id); if (nx.design === 'blank') nx.design = 'clean';
     build(sp, i); build(nx, i + 1); S.sel = null; renderAll();
@@ -934,19 +939,30 @@ main.addEventListener('input', e => {
 
 /* ---------- pointer editing ---------- */
 let drag = null;
-function svgPt(svg, e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+/* item under the pointer; in a layout the photo wins over a border / line drawn on top of it */
+function hitItem(e) {
+  const all = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('g[data-id]')).filter(Boolean), g = all[0] || e.target.closest?.('g[data-id]');
+  const svg = g && g.closest('svg[data-sid]'), sp = svg && spBySid(svg.dataset.sid), it = sp && sp.items.find(i => i.id === g.dataset.id);
+  if (!it || !it.grp || it.kind !== 'art') return g || null;
+  return all.find(x => { const o = sp.items.find(i => i.id === x.dataset.id); return o && o.grp === it.grp && o.kind === 'photo'; }) || g;
+}
+function svgPt(svg, e) {
+  // a redraw replaces the <svg>, so always measure on the one that is on screen now
+  if (!svg.isConnected) svg = main.querySelector(`svg[data-sid="${svg.dataset.sid}"]`) || svg;
+  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse());
+}
 main.addEventListener('pointerdown', e => {
   const svg = e.target.closest('svg[data-sid]'); if (!svg || e.button !== 0) return;
   const sp = spBySid(svg.dataset.sid), pt = svgPt(svg, e);
   const h = e.target.closest('[data-h]');
-  if (h && h.dataset.h === 'close' && S.sel && S.cur === sp.sid) { itemAction('del'); toast('Remove aaythu (Undo ottidre vaapas)'); return; }
+  if (h && h.dataset.h === 'close' && S.sel && S.cur === sp.sid) { if (selItem()?.grp) return Frames.action('del'); itemAction('del'); toast('Remove aaythu (Undo ottidre vaapas)'); return; }
   if (S.swap) {
-    const g0 = e.target.closest('g[data-id]'), tgt = g0 && sp.items.find(i => i.id === g0.dataset.id);
+    const g0 = hitItem(e), tgt = g0 && sp.items.find(i => i.id === g0.dataset.id);
     const from = spBySid(S.swap.sid), src = from && from.items.find(i => i.id === S.swap.id);
     if (tgt && tgt.kind === 'photo' && src && tgt !== src) return swapPhotos({ sp: from, it: src }, { sp, it: tgt });
     S.swap = null; toast('Swap cancel aaythu'); renderProps();
   }
-  const g1 = e.target.closest('g[data-id]');
+  const g1 = hitItem(e);
   if ((e.ctrlKey || e.metaKey || e.shiftKey) && g1) { toggleMulti(sp, g1.dataset.id); return; }
   if (g1 && S.cur === sp.sid && S.multi.includes(g1.dataset.id)) {   // drag the whole group
     const group = multiItems();
@@ -957,12 +973,17 @@ main.addEventListener('pointerdown', e => {
     const it = selItem();
     drag = { sp, it, mode: h.dataset.h === 'rot' ? 'rot' : 'size', handle: h.dataset.h, start: pt, orig: { ...it }, svg };
   } else {
-    const g = e.target.closest('g[data-id]');
+    const g = hitItem(e);
     if (!g) { if (S.cur !== sp.sid || S.sel || S.multi.length) select(sp.sid, null); else { S.cur = sp.sid; drawOverlay(); } renderTab(); return; }
     const it = sp.items.find(i => i.id === g.dataset.id);
     if (S.sel !== it.id || S.cur !== sp.sid) { select(sp.sid, it.id); if (S.tab === 'designs') renderTab(); }
     const pan = it.kind === 'photo' && it.photo != null && (S.crop || it.lock);
     drag = { sp, it, mode: pan ? 'pan' : 'move', start: pt, orig: { ...it }, svg };
+  }
+  if (drag.it.grp && (drag.mode === 'move' || drag.mode === 'size' || drag.mode === 'rot')) {   // a layout moves / resizes as one piece
+    const ms = Frames.of(sp, drag.it);
+    if (drag.mode === 'move') Object.assign(drag, { mode: 'group', group: ms.map(i => ({ i, x: i.x, y: i.y })) });
+    else Object.assign(drag, { mode: drag.mode === 'rot' ? 'grot' : 'gsize', group: ms.map(i => ({ i, o: { ...i } })), box: Frames.box(ms) });
   }
   drag.moved = false;
   svg.setPointerCapture(e.pointerId);
@@ -975,6 +996,22 @@ main.addEventListener('pointermove', e => {
     drag.group.forEach(o => { o.i.x = o.x + dx; o.i.y = o.y + dy; });
     drawSheet(sp);
     showReadout(e, `${drag.group.length} items  (${fmtD(dx)}, ${fmtD(dy)}) in`);
+    return;
+  }
+  if (drag.mode === 'grot') {
+    const b = drag.box, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    let a = (Math.atan2(pt.y - cy, pt.x - cx) - Math.atan2(start.y - cy, start.x - cx)) * 180 / Math.PI;
+    a = ((a + 540) % 360) - 180;
+    for (const s of [-90, -45, 0, 45, 90]) if (Math.abs(a - s) < 3) a = s;
+    Frames.turn(drag.group, cx, cy, a);
+    drawSheet(sp); showReadout(e, `Rotate ${a.toFixed(1)}°`);
+    return;
+  }
+  if (drag.mode === 'gsize') {
+    const b = drag.box, l = drag.handle.includes('w'), t = drag.handle.includes('n'), ax = l ? b.x + b.w : b.x, ay = t ? b.y + b.h : b.y;
+    const k = Math.max(.08, ((pt.x - ax) * (start.x - ax) + (pt.y - ay) * (start.y - ay)) / Math.max(1e-6, (start.x - ax) ** 2 + (start.y - ay) ** 2));
+    Frames.scale(drag.group, ax, ay, k);
+    drawSheet(sp); showReadout(e, `Layout W ${(b.w * k).toFixed(2)} × H ${(b.h * k).toFixed(2)} in`);
     return;
   }
   if (drag.mode === 'move') {
@@ -1018,7 +1055,7 @@ const endDrag = () => { $('#readout').hidden = true; if (drag && drag.moved) { r
 main.addEventListener('pointerup', endDrag);
 main.addEventListener('pointercancel', endDrag);
 main.addEventListener('dblclick', e => {
-  const g = e.target.closest('g[data-id]'); if (!g) return;
+  const g = hitItem(e); if (!g) return;
   const sp = spBySid(g.closest('svg').dataset.sid), it = sp.items.find(i => i.id === g.dataset.id);
   if (it.kind === 'photo') { S.crop = !S.crop; drawOverlay(); renderProps(); toast(S.crop ? 'Crop mode: drag = photo move, wheel = zoom. Double-click = done' : 'Crop mode off'); }
   if (it.kind === 'text') { const ta = $('#props textarea'); if (ta) { ta.focus(); ta.select(); } }
@@ -1041,7 +1078,7 @@ function initView() {
 }
 main.addEventListener('wheel', e => {
   if (e.ctrlKey || e.metaKey) { e.preventDefault(); setView(S.view * Math.pow(1.0015, -e.deltaY), e); return; }
-  const g = e.target.closest('g[data-id]'), it = selItem();
+  const g = hitItem(e), it = selItem();
   if (!g || !it || g.dataset.id !== it.id || it.kind !== 'photo' || !(S.crop || it.lock)) return;
   e.preventDefault(); snap();
   it.zoom = clamp(it.zoom * Math.pow(1.1, -e.deltaY / 100), 1, 4);
@@ -1071,7 +1108,7 @@ document.addEventListener('drop', async e => {
 });
 function dropPhoto(svg, e, pid) {
   const sp = spBySid(svg.dataset.sid); S.cur = sp.sid;
-  const g = document.elementFromPoint(e.clientX, e.clientY)?.closest('g[data-id]');
+  const g = hitItem(e);
   const it = g && sp.items.find(i => i.id === g.dataset.id);
   if (it && it.kind === 'photo') { S.sel = it.id; replacePhoto(sp, it, pid); toast('Photo replace aaythu'); }
   else addPhotoFree(pid, svgPt(svg, e));
@@ -1089,7 +1126,13 @@ $('#tabbody').addEventListener('click', e => {
   const t = e.target.closest('[data-photo]'); if (!t) return;
   if (e.ctrlKey || e.metaKey || e.shiftKey) { const id = +t.dataset.photo; S.pick.has(id) ? S.pick.delete(id) : S.pick.add(id); renderTab(); return renderProps(); }
   const pid = +t.dataset.photo, it = selItem();
-  if (it && it.kind === 'photo') { replacePhoto(curSp(), it, pid); toast('Photo replace aaythu'); }
+  if (it && it.kind === 'photo') {
+    const next = it.grp && it.photo == null;
+    replacePhoto(curSp(), it, pid);
+    const e2 = next && Frames.of(curSp(), it).find(i => i.kind === 'photo' && i.photo == null);   // layout: go on to its next empty place
+    if (e2) select(S.cur, e2.id);
+    toast(next ? (e2 ? 'Photo bantu · mundina photo click maadi' : 'Photo bantu') : 'Photo replace aaythu');
+  }
   else addPhotoToSheet(pid);
 });
 
@@ -1195,6 +1238,7 @@ function initTop() {
 async function init() {
   initTop();
   ORNAMENTS.forEach(o => S.assets.set(o.id, o));
+  Frames.load();
   if (await DB.open()) {
     for (const a of (await DB.all('assets')) || []) { a.url = URL.createObjectURL(a.blob); S.assets.set(a.id, a); }
     S.templates = (await DB.all('templates')) || [];
