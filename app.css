@@ -251,3 +251,12 @@ button, .top label { white-space: nowrap; }
 @media (max-width: 1150px) { .top { overflow-x: auto; scrollbar-width: none; } .app { grid-template-columns: 264px minmax(0, 1fr) 256px; } .right .row > span { flex-basis: 74px; } #projName { width: 90px; } .top button { padding: 5px 7px; } #dpi { max-width: 92px !important; } .zoombar .muted:first-child { display: none; } }
 #toast { bottom: auto; top: 62px; max-width: min(620px, 80vw); background: #26262bf5; border: 1px solid #44444b; box-shadow: 0 8px 28px #0009; } #toast:empty { display: none; }
 .bcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tabbody { min-width: 0; }
+
+/* assistant: opens from the top bar */
+#cmd { border-top: 0; border-bottom: 1px solid var(--line); padding: 10px 14px; }
+#cmd[hidden] { display: none; }
+#cmdOut { margin: 8px 0 0; }
+#choices { margin-top: 8px; }
+#asBtn { white-space: nowrap; }
+#asBtn.on { background: var(--red); border-color: var(--red); color: #fff; }
+#toast { top: auto; bottom: 22px; }

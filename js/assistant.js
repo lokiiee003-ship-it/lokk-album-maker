@@ -176,12 +176,16 @@ const Assist = (() => {
     } catch (e) { console.error(e); w.textContent = 'Error: ' + e.message; }
     busy = false; f.classList.remove('busy'); const o = $('#cmdOut'); o.scrollTop = o.scrollHeight;
   }
+  /* the panel under the top bar: opens only when asked for */
+  function open(on) { $('#cmd').hidden = !on; const b = $('#asBtn'); b.classList.toggle('on', on); b.setAttribute('aria-expanded', on); if (on) { $('#cmdIn').focus(); const o = $('#cmdOut'); o.scrollTop = o.scrollHeight; } else { S.hlWait = null; b.focus(); } }
   function init() {
     const f = $('#cmd'), inp = $('#cmdIn'), past = []; let at = 0;
     f.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (!v || busy) return; past.push(v); at = past.length; inp.value = ''; handle(v); };
     inp.onkeydown = e => { if (e.key === 'ArrowUp' && past.length) { at = Math.max(0, at - 1); inp.value = past[at]; e.preventDefault(); } if (e.key === 'ArrowDown' && past.length) { at = Math.min(past.length, at + 1); inp.value = past[at] || ''; } };
     f.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { inp.value = b.dataset.ex; inp.focus(); });
     $('#aiBtn').onclick = Brain.settings; Brain.badge();
+    $('#asBtn').onclick = () => open($('#cmd').hidden); $('#asClose').onclick = () => open(false);
+    f.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });
     $('#choices').onclick = e => {
       const b = e.target.closest('button'); if (!b || !st) return;
       if (b.dataset.cho != null) choose(+b.dataset.cho);

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>LOKK Album Maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="fonts.css?v=18">
-<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="fonts.css?v=19">
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body>
 <header class="top">
@@ -16,6 +16,8 @@
   <span class="vr"></span>
   <button id="undo" title="Undo (Ctrl+Z)">↶</button>
   <button id="redo" title="Redo (Ctrl+Y)">↷</button>
+  <span class="vr"></span>
+  <button id="asBtn" aria-expanded="false" aria-controls="cmd">✦ Assistant</button>
   <span class="vr"></span>
   <label>Size <select id="size"></select></label>
   <span id="customSize" hidden>
@@ -44,12 +46,8 @@
   </aside>
 
   <div class="mid">
-    <div class="zoombar"><span class="muted">View</span><button id="vzOut" title="Zoom out">−</button><button id="vzVal" title="Fit width">100%</button><button id="vzIn" title="Zoom in (Ctrl + mouse wheel)">+</button><button id="vzFit">Fit width</button><button id="vzCur" title="Ee sheet screen height-ge">Fit sheet height</button><span class="sp"></span><span id="status" class="muted"></span><span id="saveState" class="muted"></span></div>
-    <main id="main"></main>
-    <form id="cmd" autocomplete="off">
-      <div id="cmdOut" aria-live="polite"><div class="msg bot" data-en="Tell me what you want in the album. I will do it.">Album-alli yen beku anta heli, naanu maadi kodtini.</div></div>
-      <div id="choices" hidden></div>
-      <div class="cmdrow"><button type="button" id="aiBtn" title="Assistant settings">AI</button><input id="cmdIn" data-en="Message the album assistant…" placeholder="Album assistant-ge message bareyiri…"><button class="primary">Send</button></div>
+    <form id="cmd" autocomplete="off" hidden>
+      <div class="cmdrow"><button type="button" id="aiBtn" title="Assistant settings">AI</button><input id="cmdIn" data-en="Message the album assistant…" placeholder="Album assistant-ge message bareyiri…"><button class="primary">Send</button><button type="button" id="asClose" title="Close (Esc)">✕</button></div>
       <div class="chips">
         <button type="button" data-ex="7 pic sheet ready madu" data-en="make a sheet with 7 photos">7 pic sheet ready madu</button>
         <button type="button" data-ex="ee sheet ge 5 different design torsu" data-en="show 5 different designs for this sheet">ee sheet ge 5 different design torsu</button>
@@ -62,7 +60,11 @@
         <button type="button" data-ex="left right swap" data-en="left right swap">left right swap</button>
         <button type="button" data-ex="hosa sheet" data-en="new sheet">hosa sheet</button>
       </div>
+      <div id="cmdOut" aria-live="polite"><div class="msg bot" data-en="Tell me what you want in the album. I will do it.">Album-alli yen beku anta heli, naanu maadi kodtini.</div></div>
+      <div id="choices" hidden></div>
     </form>
+    <div class="zoombar"><span class="muted">View</span><button id="vzOut" title="Zoom out">−</button><button id="vzVal" title="Fit width">100%</button><button id="vzIn" title="Zoom in (Ctrl + mouse wheel)">+</button><button id="vzFit">Fit width</button><button id="vzCur" title="Ee sheet screen height-ge">Fit sheet height</button><span class="sp"></span><span id="status" class="muted"></span><span id="saveState" class="muted"></span></div>
+    <main id="main"></main>
   </div>
 
   <aside class="right" id="props"></aside>
@@ -80,25 +82,25 @@
 <div id="toast"></div>
 
 <script src="lib/ag-psd.js"></script>
-<script src="js/lang.js?v=18"></script>
-<script src="js/ornaments.js?v=18"></script>
-<script src="js/engine.js?v=18"></script>
-<script src="js/designs.js?v=18"></script>
-<script src="js/basic.js?v=18"></script>
-<script src="js/render.js?v=18"></script>
-<script src="js/io.js?v=18"></script>
-<script src="frames/lokk01.js?v=18"></script>
-<script src="frames/lokk02.js?v=18"></script>
-<script src="frames/lokk03.js?v=18"></script>
-<script src="frames/lokk04.js?v=18"></script>
-<script src="frames/sheets-lokk.js?v=18"></script>
+<script src="js/lang.js?v=19"></script>
+<script src="js/ornaments.js?v=19"></script>
+<script src="js/engine.js?v=19"></script>
+<script src="js/designs.js?v=19"></script>
+<script src="js/basic.js?v=19"></script>
+<script src="js/render.js?v=19"></script>
+<script src="js/io.js?v=19"></script>
+<script src="frames/lokk01.js?v=19"></script>
+<script src="frames/lokk02.js?v=19"></script>
+<script src="frames/lokk03.js?v=19"></script>
+<script src="frames/lokk04.js?v=19"></script>
+<script src="frames/sheets-lokk.js?v=19"></script>
 <script>if (location.protocol === 'file:') document.write('<script src="private/sheets-ready.js"><\/script>');   // this computer only, not on the website</script>
-<script src="js/sheetpacks.js?v=18"></script>
-<script src="js/frames.js?v=18"></script>
-<script src="js/people.js?v=18"></script>
-<script src="js/actions.js?v=18"></script>
-<script src="js/brain.js?v=18"></script>
-<script src="js/assistant.js?v=18"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/sheetpacks.js?v=19"></script>
+<script src="js/frames.js?v=19"></script>
+<script src="js/people.js?v=19"></script>
+<script src="js/actions.js?v=19"></script>
+<script src="js/brain.js?v=19"></script>
+<script src="js/assistant.js?v=19"></script>
+<script src="js/app.js?v=19"></script>
 </body>
 </html>
