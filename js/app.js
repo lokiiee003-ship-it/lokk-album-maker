@@ -1267,12 +1267,11 @@ function initTop() {
 async function init() {
   initTop();
   ORNAMENTS.forEach(o => S.assets.set(o.id, o));
-  Frames.load();
+  Frames.load(); Sheets.load();
   if (await DB.open()) {
-    for (const a of (await DB.all('assets')) || []) { a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }
-    S.templates = (await DB.all('templates')) || [];
+    for (const a of (await DB.all('assets')) || []) { if (a.pack && S.assets.has(a.id)) continue; a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }
+    const own = new Set(S.templates.map(t => t.id)); S.templates = [...((await DB.all('templates')) || []).filter(t => !own.has(t.id)), ...S.templates];
   }
-  Sheets.load();
   renderAll();
   const last = localStorage.getItem('lokk-last-project');
   if (last && DB.ok()) await Project.open(last);
