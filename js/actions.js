@@ -119,9 +119,35 @@ const Act = (() => {
       return L(`${ids.length} photos select aagive`, `${ids.length} photos selected`);
     },
     async add_photo(a) {
-      const ids = photoIds(a, a.photos ?? (a.photo != null ? [a.photo] : undefined)); if (!ids.length) no('Yaava photo add maadbeku? Photo number heli athava select maadi.', 'Which photo? Say its number or select it.');
-      if (!S.spreads.length) return A.choices({ photos: ids.map(numOf) });
-      const sp = one(a); show(sp); ids.forEach(id => addPhotoToSheet(id)); S.pick.clear(); return L(`${ids.length} photo sheet ${sheetNo(sp)}-ge add aaythu`, `${ids.length} photos added to sheet ${sheetNo(sp)}`);
+      if (!lib().length) no('Modalu photos upload maadi.', 'Upload photos first.');
+      const named = a.photos ?? (a.photo != null ? [a.photo] : undefined); let ids = photoIds(a, named); if (named != null && !ids.length) no(`Photo ${list(named).join(', ')} library-alli illa.`, `Photo ${list(named).join(', ')} is not in the library.`);
+      if (!S.spreads.length) return A.choices(ids.length ? { photos: ids.map(numOf) } : { count: int(a.count) || 1 });
+      const sp = one(a), want = clamp(int(a.count) || 1, 1, 60), same = sp === curSp(), sel = same ? selItem() : null;
+      if (!ids.length) {   // none named: the next ones that are not used yet, else others that are not on this sheet
+        const on = new Set(sp.items.map(i => i.photo)), u = photoIds(a, 'unused').filter(i => !on.has(i)), rest = sortedIds(lib().map(p => p.id)).filter(i => !on.has(i) && !u.includes(i)); ids = [...u, ...rest].slice(0, want);
+        if (!ids.length) no('Ella photos ee sheet-alle ide. Hosa photo upload maadi.', 'Every photo is already on this sheet. Upload another one.');
+      } else if (named == null && int(a.count)) ids = ids.slice(0, want);
+      const G = sp.items.filter(i => i.grp && sp.items.some(p => p.grp === i.grp && p.kind === 'photo')), lay = sel && G.includes(sel) ? sel : a.into === 'layout' && G.length ? G.find(i => i.kind === 'photo' && i.photo == null) || G[G.length - 1] : null; let last = null;
+      if (!same) show(sp); snap(true);
+      for (const id of ids) {
+        if (sel && !sel.grp && sel.kind === 'photo' && sel.photo == null) { replacePhoto(sp, sel, id); last = sel; }
+        else if (lay) last = Frames.more(sp, last || lay, id);
+        else { const e = sp.items.find(i => i.kind === 'photo' && i.photo == null); if (e) { replacePhoto(sp, e, id); last = e; } else { addPhotoToSheet(id); last = null; } }
+      }
+      syncIds(sp); S.pick.clear(); if (last) { S.sel = last.id; S.multi = []; S.crop = false; }
+      const nums = ids.map(numOf).slice(0, 8).join(', '); return lay ? L(`Photo ${nums} layout-ge add aaythu`, `Photo ${nums} added to the layout`) : L(`Photo ${nums} sheet ${sheetNo(sp)}-ge add aaythu`, `Photo ${nums} added to sheet ${sheetNo(sp)}`);
+    },
+    async frame_size(a) {   // width / height of a layout or photo box on their own, or the shape of its photo
+      const sp = one(a); let it = a.place == null && sp === curSp() ? selItem() : null; if (!it) { const g = a.place == null ? sp.items.filter(i => i.grp && i.kind === 'photo') : []; it = g.length ? g[g.length - 1] : targets(a, sp)[0]; }
+      if (it.kind === 'text') no('Text alla, photo athava layout select maadi.', 'Select a photo or layout, not text.'); snap(true); S.cur = sp.sid; S.sel = it.id; S.multi = []; S.crop = false;
+      if (a.fit) {
+        if (it.photo == null && !it.grp) no('Adralli photo illa.', 'There is no photo in it.');
+        if (it.grp) Frames.action('fit'); else { const ar = S.photos[it.photo].ar, k = Math.sqrt(ar / (it.w / it.h)), s = Math.min(1, S.size.H * .98 / (it.h / k), S.size.W * .98 / (it.w * k)), cx = it.x + it.w / 2, cy = it.y + it.h / 2; it.w *= k * s; it.h *= s / k; it.x = cx - it.w / 2; it.y = cy - it.h / 2; it.zoom = 1; }
+        return L('Photo cut illade fit maadide', 'Fitted to the photo, nothing is cut');
+      }
+      const b = it.grp ? Frames.frame(Frames.of(sp, it)) : { ...it }, f = (v, cur) => v == null ? 1 : v === 'bigger' ? 1.2 : v === 'smaller' ? 1 / 1.2 : +v > 0 ? +v / cur : 1, kx = f(a.width, b.w), ky = f(a.height, b.h);
+      if (it.grp) Frames.resize(sp, it, kx, ky); else { const cx = it.x + it.w / 2, cy = it.y + it.h / 2; it.w *= kx; it.h *= ky; it.x = cx - it.w / 2; it.y = cy - it.h / 2; }
+      return L('Size badalisde', 'Size changed') + ` (${(b.w * kx).toFixed(1)} × ${(b.h * ky).toFixed(1)} in)`;
     },
     async remove_photo(a) {
       const sp = one(a), T = targets(a, sp); snap(true); const gone = T.map(i => i.photo).filter(x => x != null);

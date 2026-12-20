@@ -8,7 +8,7 @@ const S = { photos: [], spreads: [], assets: new Map(), templates: [], size: { k
   per: 'auto', sort: 'added', colorMode: 'auto', theme: '#9b7bd1', cur: null, sel: null, crop: false, tab: 'photos',
   exportDpi: '300', swap: null, pick: new Set(), pside: 'R', pstyle: 'box', multi: [], view: 1, folders: [], fview: '',
   upMode: localStorage.getItem('lokk-upmode') || 'auto', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') !== '0',
-  dview: localStorage.getItem('lokk-dview') || 'sheets', people: [], peopleOn: true, lang: localStorage.getItem('lokk-lang') === 'en' ? 'en' : 'kn' };
+  glock: false, people: [], peopleOn: true, lang: localStorage.getItem('lokk-lang') === 'en' ? 'en' : 'kn' };
 const $ = s => document.querySelector(s);
 const main = $('#main');
 
@@ -469,7 +469,10 @@ function drawOverlay() {
   }
   const it = selItem();
   if (!it) return;
-  if (g) g.innerHTML = Render.svgOverlay(it, S.size.W, S.crop);
+  if (g && it.grp && !S.crop) {   // a layout shows one box around all its parts
+    const sw = S.size.W / 900, ms = Frames.of(curSp(), it);
+    g.innerHTML = (ms.filter(i => i.kind === 'photo').length > 1 ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="none" stroke="#e11d2e" stroke-width="${sw}" stroke-dasharray="${sw * 5}" pointer-events="none"${it.rot ? ` transform="rotate(${it.rot} ${it.x + it.w / 2} ${it.y + it.h / 2})"` : ''}/>` : '') + Render.svgOverlay(Frames.frame(ms), S.size.W, false);
+  } else if (g) g.innerHTML = Render.svgOverlay(it, S.size.W, S.crop);
 }
 function status() {
   const n = livePhotos().length, un = n - usedCounts().size;
@@ -569,8 +572,7 @@ function renderTabInner() {
   } else if (S.tab === 'designs') {
     const sp = curSp();
     const sws = sp ? Color.swatches(sp.ids.map(id => S.photos[id].hist), 6) : [];
-    const dv = S.dview === 'basic' ? 'basic' : 'sheets';
-    body.innerHTML = `<div class="seg dsw"><button data-dview="sheets" class="${dv === 'sheets' ? 'on' : ''}">Album sheets</button><button data-dview="basic" class="${dv === 'basic' ? 'on' : ''}">Basic designs</button></div>` + (dv === 'basic' ? Basic.panel() : Sheets.panel()) + `
+    body.innerHTML = Sheets.panel() + `
       <div class="btnrow"><button id="mixAll">Mix designs on all sheets</button><button id="allSame">This design on all sheets</button></div>
       <h3>Colour</h3>
       <label><input type="radio" name="cm" value="auto"${S.colorMode === 'auto' ? ' checked' : ''}> Auto — prati sheet-ge adara photos-inda colour</label><br>
@@ -578,8 +580,7 @@ function renderTabInner() {
       <div class="btnrow"><input type="color" id="theme" value="${S.theme}"><button id="applyCol">Apply colour to all sheets</button></div>
       <div class="swatches">${['#9b7bd1', '#7d8f69', '#5f8a83', '#8a8d93', '#b08a96', '#c8a46b', '#7b2d3b', '#2f3e46', '#d98e6b', '#4a6fa5'].map(c => `<span class="sw" data-theme="${c}" style="background:${c}"></span>`).join('')}</div>
       ${sws.length ? `<h3>This sheet's photo colours</h3><div class="swatches">${sws.map(c => `<span class="sw" data-sheetcol="${c}" style="background:${c}" title="${c}"></span>`).join('')}</div>` : ''}`;
-    (dv === 'basic' ? Basic : Sheets).bind(body);
-    body.querySelectorAll('[data-dview]').forEach(b => b.onclick = () => { S.dview = b.dataset.dview; localStorage.setItem('lokk-dview', S.dview); renderTab(); });
+    Sheets.bind(body);
     $('#mixAll').onclick = () => { snap(true); S.spreads.forEach(sp => { sp.design = 'blank'; }); S.spreads.forEach((sp, i) => Sheets.auto(sp, freeIds(sp), i)); rebuildAll(); renderAll(); };
     $('#allSame').onclick = () => { const sp = curSp(); if (!sp) return; snap(true); S.spreads.forEach(s => { s.design = sp.design; s.v = 0; s.fix = { id: sp.design, adapt: true }; }); rebuildAll(); renderAll(); };
     body.querySelectorAll('[name=cm]').forEach(r => r.onchange = () => { S.colorMode = r.value; });
@@ -828,6 +829,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       <div class="btnrow"><button data-do="swap" class="${S.swap ? 'on' : ''}">${S.swap ? '… bere photo click maadi' : '⇄ Swap with another photo'}</button></div>
       <div class="btnrow"><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop mode' : 'Crop / move photo'}</button><button data-do="fitframe">Frame = photo shape</button></div>
       <div class="btnrow"><button data-do="del" class="danger">✕ Remove from sheet</button></div>
+      ${it.grp ? '' : Frames.pages('data-do')}
       ${row('Zoom', num('zoom', it.zoom, 1, 4, .02))}
       ${row('Shape', `<select data-k="shape" data-t="str">${Object.entries(Render.SHAPES).map(([k, n]) => `<option value="${k}"${it.shape === k ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}
       ${row('Frame width', num('border', it.border, 0, H * .06, .005))}
@@ -879,6 +881,7 @@ $('#props').addEventListener('input', e => {
   if (t.dataset.t === 'num' || t.type === 'range') { if (t.value === '' || isNaN(+v)) return; v = +v; }
   if (t.dataset.t === 'pt') v = Math.max(1, +v) / 72;
   if ((k === 'w' || k === 'h') && v < .1) return;
+  if ((k === 'w' || k === 'h') && it.grp) { Frames.resize(sp, it, k === 'w' ? v / it.w : 1, k === 'h' ? v / it.h : 1); return drawSheet(sp); }
   const cx = it.x + it.w / 2;
   it[k] = v;
   const box = t.closest('.rng');   // keep slider and number box showing the same value
@@ -949,6 +952,8 @@ $('#props').addEventListener('click', e => {
   if (d === 'replacefile') return $('#fileReplace').click();
   if (d === 'clearphoto') { snap(true); it.photo = null; syncIds(sp); redrawItem(sp, it); renderProps(); renderTab(); return status(); }
   if (d === 'crop') { S.crop = !S.crop; drawOverlay(); return renderProps(); }
+  if (d === 'fitframe' && it.grp) return Frames.action('fit');
+  if (/^p[lrf]$/.test(d)) { snap(true); Object.assign(it, Frames.pageBox(d), { rot: 0, zoom: 1 }); People.crop(it); if (d === 'pf') { sp.items.splice(sp.items.indexOf(it), 1); sp.items.unshift(it); } drawSheet(sp); return renderProps(); }
   if (d === 'fitframe' && it.photo != null) { snap(true); const ar = S.photos[it.photo].ar, cx = it.x + it.w / 2; it.w = it.h * ar; it.x = cx - it.w / 2; it.zoom = 1; return redrawItem(sp, it); }
   itemAction(d);
 });
@@ -1005,7 +1010,7 @@ main.addEventListener('change', e => {
   const t = e.target; if (!t.closest('.bar')) return;
   const sp = spBySid(t.closest('.sheet').dataset.sid);
   S.cur = sp.sid; snap(true);
-  if (t.dataset.a === 'design') { sp.design = t.value; delete sp.fix; sp.v = 0; build(sp); S.sel = null; drawSheet(sp); renderTab(); renderProps(); }
+  if (t.dataset.a === 'design') { if (t.value !== 'blank') Frames.unbox(sp); sp.design = t.value; delete sp.fix; sp.v = 0; build(sp); S.sel = null; drawSheet(sp); renderTab(); renderProps(); }
 });
 main.addEventListener('input', e => {
   const t = e.target; if (t.dataset.a !== 'accent') return;
@@ -1059,7 +1064,8 @@ main.addEventListener('pointerdown', e => {
   if (drag.it.grp && (drag.mode === 'move' || drag.mode === 'size' || drag.mode === 'rot')) {   // a layout moves / resizes as one piece
     const ms = Frames.of(sp, drag.it);
     if (drag.mode === 'move') Object.assign(drag, { mode: 'group', group: ms.map(i => ({ i, x: i.x, y: i.y })) });
-    else Object.assign(drag, { mode: drag.mode === 'rot' ? 'grot' : 'gsize', group: ms.map(i => ({ i, o: { ...i } })), box: Frames.box(ms) });
+    else if (drag.mode === 'rot') Object.assign(drag, { mode: 'grot', group: ms.map(i => ({ i, o: { ...i } })), box: Frames.box(ms) });
+    else { const l = Frames.local(ms); Object.assign(drag, { mode: 'gsize', loc: l, crop: S.crop, ref: S.crop ? l.parts.find(p => p.i === drag.it).o : l.box }); }
   }
   drag.moved = false;
   svg.setPointerCapture(e.pointerId);
@@ -1084,10 +1090,13 @@ main.addEventListener('pointermove', e => {
     return;
   }
   if (drag.mode === 'gsize') {
-    const b = drag.box, l = drag.handle.includes('w'), t = drag.handle.includes('n'), ax = l ? b.x + b.w : b.x, ay = t ? b.y + b.h : b.y;
-    const k = Math.max(.08, ((pt.x - ax) * (start.x - ax) + (pt.y - ay) * (start.y - ay)) / Math.max(1e-6, (start.x - ax) ** 2 + (start.y - ay) ** 2));
-    Frames.scale(drag.group, ax, ay, k);
-    drawSheet(sp); showReadout(e, `Layout W ${(b.w * k).toFixed(2)} × H ${(b.h * k).toFixed(2)} in`);
+    const b = drag.ref, k = drag.handle, sx = k.includes('e') ? 1 : k.includes('w') ? -1 : 0, sy = k.includes('s') ? 1 : k.includes('n') ? -1 : 0, a = -drag.loc.r * Math.PI / 180;
+    const lx = (dx * Math.cos(a) - dy * Math.sin(a)) * sx, ly = (dx * Math.sin(a) + dy * Math.cos(a)) * sy, mn = .05;
+    let kx = 1 + lx / b.w, ky = 1 + ly / b.h;
+    if (sx && sy && !drag.crop && !e.shiftKey) kx = ky = 1 + (lx * b.w + ly * b.h) / (b.w * b.w + b.h * b.h);   // corner keeps the shape, Shift = free
+    kx = Math.max(mn, kx); ky = Math.max(mn, ky);
+    Frames.stretch(drag.loc, kx, ky, sx < 0 ? b.x + b.w : sx ? b.x : b.x + b.w / 2, sy < 0 ? b.y + b.h : sy ? b.y : b.y + b.h / 2, drag.crop);
+    drawSheet(sp); showReadout(e, `${drag.crop ? 'Crop' : 'Layout'}  W ${(b.w * kx).toFixed(2)} × H ${(b.h * ky).toFixed(2)} in`);
     return;
   }
   if (drag.mode === 'move') {
@@ -1109,16 +1118,21 @@ main.addEventListener('pointermove', e => {
     for (const s of [-180, -90, -45, 0, 45, 90, 180]) if (Math.abs(ang - s) < 4) ang = s;
     it.rot = Math.round(ang * 10) / 10;
   } else if (drag.mode === 'size') {
-    const sgn = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1] }[drag.handle], a = (orig.rot || 0) * Math.PI / 180;
+    const sgn = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1], n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[drag.handle], a = (orig.rot || 0) * Math.PI / 180;
     const u = [Math.cos(a), Math.sin(a)], v = [-Math.sin(a), Math.cos(a)];
     const c0 = [orig.x + orig.w / 2, orig.y + orig.h / 2];
     const anc = [c0[0] - u[0] * sgn[0] * orig.w / 2 - v[0] * sgn[1] * orig.h / 2, c0[1] - u[1] * sgn[0] * orig.w / 2 - v[1] * sgn[1] * orig.h / 2];
     const d = [pt.x - anc[0], pt.y - anc[1]], mn = H * .02;
-    let w = Math.max(mn, sgn[0] * (d[0] * u[0] + d[1] * u[1])), h = Math.max(mn, sgn[1] * (d[0] * v[0] + d[1] * v[1]));
-    if (it.kind === 'text' || it.kind === 'art' || e.shiftKey) { const s = Math.max(w / orig.w, h / orig.h); w = orig.w * s; h = orig.h * s; }
+    let w = sgn[0] ? Math.max(mn, sgn[0] * (d[0] * u[0] + d[1] * u[1])) : orig.w, h = sgn[1] ? Math.max(mn, sgn[1] * (d[0] * v[0] + d[1] * v[1])) : orig.h;
+    const crop = S.crop && it.kind === 'photo' && it.photo != null;
+    if (crop) {   // the frame cannot leave the photo
+      const b = Math.min(orig.border || 0, orig.w / 3, orig.h / 3), r = Render.cover(S.photos[it.photo].ar, orig.w - 2 * b, orig.h - 2 * b, orig.px, orig.py, orig.zoom);
+      w = Math.min(w, sgn[0] < 0 ? orig.w - r.x : r.x + r.w + 2 * b); h = Math.min(h, sgn[1] < 0 ? orig.h - r.y : r.y + r.h + 2 * b);
+    } else if (sgn[0] && sgn[1] && (it.kind === 'text' || it.kind === 'art' || e.shiftKey)) { const s = Math.max(w / orig.w, h / orig.h); w = orig.w * s; h = orig.h * s; }
     const cx = anc[0] + u[0] * sgn[0] * w / 2 + v[0] * sgn[1] * h / 2, cy = anc[1] + u[1] * sgn[0] * w / 2 + v[1] * sgn[1] * h / 2;
     if (it.kind === 'text') it.size = orig.size * w / orig.w;
     it.w = w; it.h = h; it.x = cx - w / 2; it.y = cy - h / 2;
+    if (crop) Render.cropTo(it, orig, sgn[0] < 0 ? orig.w - w : 0, sgn[1] < 0 ? orig.h - h : 0);
   }
   redrawItem(sp, it);
   showReadout(e, drag.mode === 'move' ? `X ${it.x.toFixed(2)}  Y ${it.y.toFixed(2)} in   (${fmtD(it.x - orig.x)}, ${fmtD(it.y - orig.y)})`
@@ -1133,7 +1147,7 @@ main.addEventListener('pointercancel', endDrag);
 main.addEventListener('dblclick', e => {
   const g = hitItem(e); if (!g) return;
   const sp = spBySid(g.closest('svg').dataset.sid), it = sp.items.find(i => i.id === g.dataset.id);
-  if (it.kind === 'photo') { S.crop = !S.crop; drawOverlay(); renderProps(); toast(S.crop ? 'Crop mode: drag = photo move, wheel = zoom. Double-click = done' : 'Crop mode off'); }
+  if (it.kind === 'photo') { S.crop = !S.crop; drawOverlay(); renderProps(); toast(S.crop ? L('Crop: side / corner eLedre cut aagutte, photo drag = move, wheel = zoom. Enter = done', 'Crop: pull a side or corner to cut, drag the photo to move it, wheel to zoom. Enter when done') : 'Crop mode off'); }
   if (it.kind === 'text') { const ta = $('#props textarea'); if (ta) { ta.focus(); ta.select(); } }
 });
 /* ---------- sheet view zoom ---------- */
@@ -1231,6 +1245,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   const it = selItem(); if (!it) return;
+  if (it.kind === 'photo' && !ctrl && (e.key.toLowerCase() === 'c' || (e.key === 'Enter' && S.crop))) { e.preventDefault(); S.crop = e.key === 'Enter' ? false : !S.crop; drawOverlay(); return renderProps(); }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); itemAction('del'); }
   else if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); itemAction('dup'); }
   else if (e.key === 'Escape') { if (S.crop) { S.crop = false; drawOverlay(); renderProps(); } else select(S.cur, null); }

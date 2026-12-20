@@ -2,7 +2,7 @@
    pack file and then kept in this browser. Each sheet becomes a template (S.templates entry with `pack`). */
 window.SHEET_PACKS = window.SHEET_PACKS || [];
 const Sheets = (() => {
-  let open = localStorage.getItem('lokk-sheetpack') ?? '*', filter = 0, names = [];
+  let open = localStorage.getItem('lokk-dlist') ?? '*', filter = 0, names = [];
   const blob = d => { const c = d.indexOf(','), bin = atob(d.slice(c + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], { type: d.slice(5, d.indexOf(';')) }); };
   const all = () => S.templates.filter(t => t.pack);
 
@@ -162,23 +162,25 @@ const Sheets = (() => {
 
   /* ---------- Designs tab ---------- */
   function panel() {
-    const L = all(); names = [...new Map(L.map(t => [t.pack, t.packName]))];
-    if (open && open !== '*' && !names.some(n => n[0] === open)) open = '*';
-    const V = shown(), base = open ? L.filter(t => open === '*' || t.pack === open) : [], cur = V.ids.length ? every(V.ids, base) : base.filter(fits), ns = [...new Set(cur.map(tplSlots))].sort((a, b) => a - b);
+    const AL = all(); names = [...new Map(AL.map(t => [t.pack, t.packName]))];
+    if (!open) open = '*'; if (open !== '*' && open !== 'basic' && !names.some(n => n[0] === open)) open = '*';
+    const V = shown(), base = open === 'basic' ? [] : AL.filter(t => open === '*' || t.pack === open), cur = V.ids.length ? every(V.ids, base) : base.filter(fits), ns = [...new Set(cur.map(tplSlots))].sort((a, b) => a - b);
     if (filter && !ns.includes(filter)) filter = 0;
     const sp = curSp();
     const head = V.pick ? `<div class="picked"><b>✓ ${V.ids.length} photos</b> — keLage ella sheets-allu ive photos ide. Bekaada sheet click maadi.<div class="istrip">${V.ids.map(id => `<img src="${S.photos[id].thumb}" alt="">`).join('')}</div></div>` : '';
-    return head + `<h3>My album sheets</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
-      <div class="fbar">${names.length > 1 ? `<button class="fchip${open === '*' ? ' on' : ''}" data-spack="*">Ella (${L.length})</button>` : ''}${names.map(([id, nm]) => `<button class="fchip${id === open || (open === '*' && names.length === 1) ? ' on' : ''}" data-spack="${id}">${nm} (${L.filter(t => t.pack === id).length})</button>`).join('')}<button class="fchip" id="addPack" title="Design pack file (.js) add maadi">+ Pack file</button></div>` +
-      (cur.length ? `<p class="hint">${V.pick ? 'Click = ee photos jothe hosa sheet. Jaasti jaaga iro sheet-alli ulidaddu khaali irutte, aamele photo add maadbahudu.' : 'Click = ee sheet-ge aa design. Photos ✓ maadidre avu ella designs-allu kaaNutte.'}${base.length > cur.length ? ` <span class="muted">(${base.length - cur.length} sheets ee size / photo sankhye-ge sari aagalla)</span>` : ''}</p>
-        <div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-sfil="0">Ella</button>${ns.map(n => `<button class="small${filter === n ? ' on' : ''}" data-sfil="${n}">${n} photo</button>`).join('')}</div>
-        <div class="frames shs">${cur.filter(t => !filter || tplSlots(t) === filter).map(t => `<button class="frm${sp && sp.design === 'tpl:' + t.id ? ' on' : ''}" data-sheetd="${t.id}">${V.ids.length ? `<span class="ipv" data-pv="${t.id}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span>` : `<img loading="lazy" src="${t.preview}" alt="">`}<span>${t.name} · ${note(t, V.ids.length)}</span></button>`).join('')}</div>` : '');
+    return head + `<h3>Basic designs</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
+      <div class="fbar"><button class="fchip${open === '*' ? ' on' : ''}" data-spack="*">Ella (${AL.length + Basic.keys().length})</button><button class="fchip${open === 'basic' ? ' on' : ''}" data-spack="basic">Simple (${Basic.keys().length})</button>${names.map(([id, nm]) => `<button class="fchip${id === open ? ' on' : ''}" data-spack="${id}">${nm} (${AL.filter(t => t.pack === id).length})</button>`).join('')}<button class="fchip" id="addPack" title="Design pack file (.js) add maadi">+ Pack file</button></div>` +
+      `<p class="hint">${V.pick ? L('Click = ee photos jothe hosa sheet.', 'Click to make a new sheet with these photos.') : L('Click = ee sheet-ge aa design. Photos ✓ maadidre avu ella designs-allu kaaNutte.', 'Click to use a design on this sheet. Ticked photos are shown in every design.')}${base.length > cur.length ? ` <span class="muted">(${L(`${base.length - cur.length} sheets ee size / photo sankhye-ge sari aagalla`, `${base.length - cur.length} sheets do not suit this size or photo count`)})</span>` : ''}</p>
+        ${ns.length ? `<div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-sfil="0">Ella</button>${ns.map(n => `<button class="small${filter === n ? ' on' : ''}" data-sfil="${n}">${n} photo</button>`).join('')}</div>` : ''}
+        <div class="frames shs">${(open === '*' || open === 'basic') && !filter ? Basic.cards(V) : ''}${cur.filter(t => !filter || tplSlots(t) === filter).map(t => `<button class="frm${sp && sp.design === 'tpl:' + t.id ? ' on' : ''}" data-sheetd="${t.id}">${V.ids.length ? `<span class="ipv" data-pv="${t.id}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span>` : `<img loading="lazy" src="${t.preview}" alt="">`}<span>${t.name} · ${note(t, V.ids.length)}</span></button>`).join('')}</div>
+        <div class="btnrow"><button data-basic="blank">${L('Khaali sheet', 'Blank sheet')}</button></div>`;
   }
   function bind(body) {
-    body.querySelectorAll('[data-spack]').forEach(b => b.onclick = () => { open = open === b.dataset.spack ? '' : b.dataset.spack; localStorage.setItem('lokk-sheetpack', open); renderTab(); });
+    body.querySelectorAll('[data-spack]').forEach(b => b.onclick = () => { open = b.dataset.spack; filter = 0; localStorage.setItem('lokk-dlist', open); renderTab(); });
     body.querySelectorAll('[data-sfil]').forEach(b => b.onclick = () => { filter = +b.dataset.sfil; renderTab(); });
     body.querySelectorAll('[data-sheetd]').forEach(b => b.onclick = () => apply(b.dataset.sheetd));
     const box = body.querySelector('.shs'), V = shown();
+    if (box) Basic.bind(body, box, V);
     if (box) lazy(box, '[data-pv]', el => preview(S.templates.find(t => t.id === el.dataset.pv), V.ids, V.hero));
     body.querySelector('#useTpl2').onchange = e => setAuto(e.target.checked);
     body.querySelector('#addPack').onclick = () => $('#filePack').click();
@@ -192,7 +194,7 @@ const Sheets = (() => {
       sp = { sid: uid(), ids: picked, design: 'tpl:' + id, v: 0, accent: picked.length ? autoAccent(picked) : S.theme, bg: '#ffffff', items: [] };
       S.spreads.splice(at, 0, sp); S.pick.clear(); S.tab = 'elements';   // next step
     }
-    set(sp, t, n < freeIds(sp).length); build(sp); Assist.hide(); S.cur = sp.sid; S.sel = null; S.multi = []; renderAll();
+    Frames.unbox(sp); set(sp, t, n < freeIds(sp).length); build(sp); Assist.hide(); S.cur = sp.sid; S.sel = null; S.multi = []; renderAll();
     const el = main.querySelector(`.sheet[data-sid="${sp.sid}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     const e = n - freeIds(sp).length;
     toast(`"${t.name}" ready` + (e > 0 ? ` · ${e} jaaga khaali: innu photo beku andre Photos tab-alli click maadi` : '') + (picked.length ? ' · Eega elements haaki' : ''), 6000, true);

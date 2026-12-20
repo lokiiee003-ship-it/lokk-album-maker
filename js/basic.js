@@ -50,6 +50,27 @@
     if (t.lay === 'one' && n === 2) return grid(2, b, g, b.w > b.h ? 2 : 1);
     return grid(n, b, g, n <= 4 ? 2 : most(n, b));
   }
+  /* single box, and one photo filling a whole side (paper edge to paper edge) with the others beside it */
+  const FULL = { onebox: ['Single Box', null, 1], leftfull: ['Left Side Full', [0, .5], 5], rightfull: ['Right Side Full', [.5, .5], 5], middlefull: ['Middle Full', [.3, .4], 5], stripfull: ['Side Strip', [0, .3], 4], topfull: ['Top Full', 'top', 4], sheetfull: ['Full Sheet', [0, 1], 1] };
+  for (const [k, [name, z, cnt]] of Object.entries(FULL)) DESIGNS[k] = { name, basic: cnt, build({ list, W, H, v }) {
+    const n = list.length, m = H * .07, g = H * .025, left = [...list], cells = [], q = Math.abs(v) % 3, tall = list.reduce((s, p) => s + Math.log(p.ar), 0) < 0, t = { lay: ['grid', 'lead', 'rows'][q] };
+    const part = (c, b) => c ? page(c, b, g, t, tall) : [];
+    if (!z) {   // one box a photo
+      if (n === 1) { const h = H * [.76, .6, .88][q], w = Math.min(W * .86, h * list[0].ar), hh = w / list[0].ar; cells.push({ x: (W - w) / 2, y: (H - hh) / 2, w, h: hh }); }
+      else cells.push(...grid(n, { x: H * .12, y: H * .12, w: W - H * .24, h: H * .76 }, H * .06, n <= 4 ? n : Math.ceil(n / (n > 14 ? 3 : 2))));
+    } else if (z === 'top') {
+      const h = n > 1 ? H * .6 : H; cells.push({ x: 0, y: q === 1 ? H - h : 0, w: W, h }); if (n > 1) cells.push(...grid(n - 1, { x: m, y: q === 1 ? m * .6 : h + m * .6, w: W - 2 * m, h: H - h - m * 1.2 }, g, n - 1 > 8 ? Math.ceil((n - 1) / 2) : n - 1));
+    } else if (z[1] === 1) {
+      cells.push({ x: 0, y: 0, w: W, h: H }); if (n > 1) { const c = n - 1, rows = c > 8 ? 2 : 1, h = H * (rows > 1 ? .38 : .26); cells.push(...grid(c, { x: m, y: q === 1 ? m : H - m - h, w: W - 2 * m, h }, g, Math.ceil(c / rows))); }
+    } else {
+      const X = z[0] * W, Z = z[1] * W; cells.push({ x: X, y: 0, w: Z, h: H });
+      const A = { x: m, y: m, w: X - 2 * m, h: H - 2 * m }, B = { x: X + Z + m, y: m, w: W - X - Z - 2 * m, h: H - 2 * m }, r = n - 1, a = A.w > 0 && B.w > 0 ? Math.ceil(r / 2) : A.w > 0 ? r : 0;
+      cells.push(...part(a, A), ...part(r - a, B));
+    }
+    cells.map(c => ({ c })).sort((x, y) => y.c.w * y.c.h - x.c.w * x.c.h).forEach(({ c }) => { let b = 0, d = 1e9; left.forEach((p, j) => { const e = Math.abs(Math.log(c.w / c.h / p.ar)) + j * .01; if (e < d) { d = e; b = j; } }); c.id = left.splice(b, 1)[0].id; });
+    const line = z && z[1] === 1 && n > 1;
+    return { bg: '#ffffff', items: cells.map((c, i) => ({ id: uid(), kind: 'photo', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, photo: c.id, px: .5, py: .4, zoom: 1, shape: 'rect', border: line && i ? H * .01 : 0, borderColor: '#ffffff', shadow: 0, bw: false, fade: 0, blur: 0, opacity: 1 })) };
+  } };
   for (const [k, [name, t]] of Object.entries(T)) DESIGNS[k] = { name, basic: t.n, build({ list, W, H, v }) {
     const items = [], m = H * t.m, g = H * t.g, pw = W / 2, n = list.length;
     if (t.band) items.push({ id: uid(), kind: 'block', x: 0, y: H * t.band[1], w: W, h: H * t.band[2], rot: 0, color: t.band[0], shape: 'rect', opacity: 1 });
@@ -71,20 +92,18 @@
 const Basic = (() => {
   const temp = (k, ids) => { const sp = { sid: 'bd_' + k, ids: [...ids], design: k, v: 0, accent: ids.length ? autoAccent(ids) : S.theme, bg: '#ffffff', items: [] }; build(sp, 0); return Render.svgSpread(sp, S.size.W, S.size.H); };
   const keys = () => Object.keys(DESIGNS).filter(k => k !== 'blank').sort((a, b) => !!DESIGNS[b].basic - !!DESIGNS[a].basic);
-  function panel() {
-    const sp = curSp(), V = Sheets.shown();
-    return (V.pick ? `<div class="picked"><b>✓ ${V.ids.length} photos</b> — ${L('design click maadidre ee photos jothe hosa sheet barutte.', 'click a design to make a new sheet with these photos.')}</div>` : `<p class="hint">${L('Click = ee sheet-ge aa design. Bere layout beku andre sheet mele "Layout ▶".', 'Click to use a design on this sheet. For another arrangement use "Layout ▶" above the sheet.')}</p>`) +
-      `<div class="bcards">${keys().map(k => `<button class="bcard${sp && !V.pick && sp.design === k ? ' on' : ''}" data-basic="${k}"><span class="ipv" data-bp="${k}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span><span>${DESIGNS[k].name}</span></button>`).join('')}</div>
-      <div class="btnrow"><button data-basic="blank">${L('Khaali sheet', 'Blank sheet')}</button></div>`;
+  function cards(V) {
+    const sp = curSp();
+    return keys().filter(k => DESIGNS[k].basic || V.ids.length <= 18).map(k => `<button class="frm${sp && !V.pick && sp.design === k ? ' on' : ''}" data-basic="${k}"><span class="ipv" data-bp="${k}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span><span>${DESIGNS[k].name}</span></button>`).join('');
   }
   function apply(k) {
     const V = Sheets.shown(); let sp = curSp(); snap(true);
     if (V.pick || !sp) { const at = sp ? S.spreads.indexOf(sp) + 1 : 0, ids = V.pick ? V.ids : []; sp = { sid: uid(), ids: [...ids], design: k, v: 0, accent: ids.length ? autoAccent(ids) : S.theme, bg: '#ffffff', items: [] }; S.spreads.splice(at, 0, sp); S.pick.clear(); if (ids.length) S.tab = 'elements'; }
-    sp.design = k; sp.v = 0; delete sp.pages; if (!freeIds(sp).length) sp.items = sp.items.filter(i => i.user);
+    Frames.unbox(sp); sp.design = k; sp.v = 0; delete sp.pages; if (!freeIds(sp).length) sp.items = sp.items.filter(i => i.user);
     build(sp); Assist.hide(); S.cur = sp.sid; S.sel = null; S.multi = []; renderAll();
     const el = main.querySelector(`.sheet[data-sid="${sp.sid}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     toast(`"${DESIGNS[k].name}" ready`, 4000, true);
   }
-  function bind(body) { const V = Sheets.shown(); body.querySelectorAll('[data-basic]').forEach(b => b.onclick = () => apply(b.dataset.basic)); if (body.querySelector('.bcards')) Sheets.lazy(body, '[data-bp]', el => temp(el.dataset.bp, V.ids)); }
-  return { panel, bind, apply };
+  function bind(body, box, V) { body.querySelectorAll('[data-basic]').forEach(b => b.onclick = () => apply(b.dataset.basic)); Sheets.lazy(box, '[data-bp]', el => temp(el.dataset.bp, V.ids)); }
+  return { cards, keys, bind, apply };
 })();

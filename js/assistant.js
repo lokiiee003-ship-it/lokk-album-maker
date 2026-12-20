@@ -2,7 +2,7 @@
    Either way the result is a list of actions that js/actions.js carries out. */
 const Assist = (() => {
   let st = null;   // designs on show: { ids, hero, list, at, n, sid, on }
-  const NUM = { ondu: 1, one: 1, eradu: 2, two: 2, mooru: 3, muru: 3, three: 3, naalku: 4, nalku: 4, four: 4, aidu: 5, five: 5, aaru: 6, aru: 6, six: 6, elu: 7, yelu: 7, seven: 7, entu: 8, eight: 8,
+  const NUM = { ondu: 1, one: 1, ond: 1, ondh: 1, ondhu: 1, vondu: 1, innondu: 1, ennondu: 1, another: 1, a: 1, erad: 2, yeradu: 2, eradu: 2, two: 2, mooru: 3, muru: 3, three: 3, naalku: 4, nalku: 4, four: 4, aidu: 5, five: 5, aaru: 6, aru: 6, six: 6, elu: 7, yelu: 7, seven: 7, entu: 8, eight: 8,
     ombattu: 9, nine: 9, hattu: 10, ten: 10, hanneradu: 12, hadinaidu: 15, ippattu: 20, twenty: 20, aivattu: 50, fifty: 50, nooru: 100, nuru: 100, hundred: 100,
     'ಒಂದು': 1, 'ಎರಡು': 2, 'ಮೂರು': 3, 'ನಾಲ್ಕು': 4, 'ಐದು': 5, 'ಆರು': 6, 'ಏಳು': 7, 'ಎಂಟು': 8, 'ಒಂಬತ್ತು': 9, 'ಹತ್ತು': 10, 'ನೂರು': 100 };
   const PIC = '(?:photos?|fotos?|pics?|images?|img|ಫೋಟೋ\\S*|ಚಿತ್ರ\\S*)', SHEET = '(?:sheets?|sheat|pages?|spreads?|ಶೀಟ್\\S*)', ANY = '(?:diff?e?rent|bere|designs?|desings?|options?|layouts?|ಡಿಸೈನ್\\S*)';
@@ -75,6 +75,12 @@ const Assist = (() => {
     if (!side && !one(/(\d+) (?:pic|photo)/)) { const sh = has(/circle|gol |vrutta/) ? 'circle' : has(/\barch\b|kamaan/) ? 'arch' : has(/\bround/) ? 'round' : has(/square|chouka/) ? 'rect' : null; if (sh && (place != null || selItem())) set('shape', sh); }
     if (hit) return ps;
     if (has(/\bselect\b/)) { const m = t.match(/(\d+) ?(?:to|-|rinda|inda) ?(\d+)/), n = t.match(/\d+/g); return { do: 'select', photos: m ? Array.from({ length: Math.min(500, Math.max(0, m[2] - m[1] + 1)) }, (_, i) => +m[1] + i) : has(/unused|use aagada/) ? 'unused' : del || has(/clear|cancel/) ? 'none' : n && !has(/\d+ (?:pic|photo)s?\b/) ? n.map(Number) : 'all', count: !m && n && has(/\d+ (?:pic|photo)s?\b/) ? +n[0] : undefined }; }
+    const dim = has(/\bwid(?:th|e)\b|agala|ಅಗಲ/) ? 'width' : has(/\bhe?ig?h?t\b|ettara|yettara|uddha|ಎತ್ತರ/) ? 'height' : null, less = has(/chikk|sanna|kammi|kadime|small|less|reduce|decrease/), lots = has(/dod+|jast|jaasti|hech|bigger|more|increase|big/), inch = one(/(\d+(?:\.\d+)?) ?(?:in|inch|inches)\b/);
+    if (dim && (less || lots || inch)) return { do: 'frame_size', [dim]: inch ?? (less ? 'smaller' : 'bigger'), place, sheet };
+    if (has(/(?:cut|crop) (?:beda|aag|ag|illa)|no (?:cut|crop)|fit (?:to )?(?:photo|pic)/) && !side) return { do: 'frame_size', fit: true, place, sheet };
+    if (put && has(new RegExp(PIC)) && !side && !del && !has(/hosa|\bnew\b|ready|diff?e?rent|\bbere\b|designs?|desings?|sheets|\bmix|high ?l|dodda|create|\bwith\b/)) {   // "layout ge ondu pic add madu"
+      const n = one(new RegExp(`(\\d+) ${PIC}`)); return { do: 'add_photo', photos: typeof place === 'number' ? [place] : undefined, count: n, into: has(/layouts?|\bframe|\bbox/) ? 'layout' : undefined, sheet };
+    }
     if (del && (place != null || has(new RegExp(PIC)))) return { do: 'remove_photo', place: place === 'all' ? undefined : place, sheet };
     if (del && selItem()) return { do: 'item', op: 'delete' };
     if (has(/people|family highlight|avara?na? highlight|highlight people/)) return { do: 'people', op: has(/\boff\b|beda/) ? 'off' : S.pick.size ? 'add' : 'apply' };

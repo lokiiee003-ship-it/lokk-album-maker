@@ -26,13 +26,13 @@ ACTIONS (give only the fields you need):
 {"do":"people","op":"apply|add|on|off"} highlight chosen people on all sheets; "add" learns the faces in the selected photos.
 {"do":"star","photos":[5]} always give these photos the big place.
 {"do":"select","photos":[1,2,3]} (or "all","none","unused","people"), "count":n
-{"do":"add_photo","photos":[12],"sheet":2}, {"do":"remove_photo","place":3}, {"do":"replace_photo","place":2,"photo":15}, {"do":"swap_photos","places":[1,3]}, {"do":"swap_sides"}
+{"do":"add_photo","count":1,"into":"layout"} puts the next unused photo into the layout (decorated frame) or the sheet; name one with "photos":[12]. {"do":"remove_photo","place":3}, {"do":"replace_photo","place":2,"photo":15}, {"do":"swap_photos","places":[1,3]}, {"do":"swap_sides"}
 {"do":"page","side":"left|right","count":3,"style":"box|grid|round|circle|arch|row|polaroid|panel|fit"} lay photos on one page of the sheet.
 {"do":"photo_style","place":2 or "all","bw":true,"border":true,"border_color":"gold","shadow":true,"shape":"${Object.keys(Render.SHAPES).join('|')}","opacity":0.5,"fade":true,"blur":true,"zoom":"in|out","rotate":10,"resize":"bigger|smaller"}
 {"do":"add_text","text":"Our Wedding","style":"${Object.keys(TEXT_PRESETS).join('|')}","position":"top|bottom|center with left|right","color":"gold","size":60}
 {"do":"edit_text","text":"new words","color":"red","size":"bigger|smaller|60","style":"gold","font":"...","position":"top left","find":"old words"}, {"do":"remove_text","all":true}
 {"do":"add_element","name":"${[...S.assets.values()].filter(a => a.builtin).map(a => a.name).join('|')}","position":"top right corner","color":"gold","size":"big|small"}
-{"do":"add_layout","count":2} decorated photo frame group. {"do":"background","color":"cream"}, {"do":"accent","color":"purple"}, {"do":"remove_background_photo"}
+{"do":"add_layout","count":2} decorated photo frame group. {"do":"frame_size","width":"bigger|smaller|12","height":"bigger|smaller|10"} width or height of the selected layout / photo box alone (numbers = inches); {"do":"frame_size","fit":true} box takes the photo shape so nothing is cut. {"do":"background","color":"cream"}, {"do":"accent","color":"purple"}, {"do":"remove_background_photo"}
 {"do":"item","op":"left|right|up|down|center|bigger|smaller|rotate|front|back|delete|duplicate|color","by":1,"color":"red"} for the selected item.
 {"do":"new_sheet"}, {"do":"duplicate_sheet","sheet":2}, {"do":"delete_sheet","sheet":[3,4]}, {"do":"move_sheet","sheet":5,"to":1}, {"do":"go","sheet":4}
 {"do":"size","value":"12x36"}, {"do":"quality","dpi":"300|400|600|auto"}, {"do":"export","format":"jpg|psd","sheet":"all"}, {"do":"save"}, {"do":"rename","name":"..."}
@@ -45,6 +45,7 @@ EXAMPLES
 "nange 7 pic ero sheet ondu ready madi kodu 5 different design torsu" -> {"reply":"7 photo-ge 5 designs torsta idini.","actions":[{"do":"choices","count":7,"designs":5}]}
 "100 pic adhve yalla mix madi 10 sheets madu" -> {"reply":"Ella photos-inda 10 sheets maadta idini.","actions":[{"do":"album","sheets":10,"photos":"all"}]}
 "2 ne sheet alli ramesh weds priya anta gold alli mele haku mate background cream madu" -> {"reply":"Text mattu background haakta idini.","actions":[{"do":"add_text","text":"Ramesh weds Priya","color":"gold","position":"top","sheet":2},{"do":"background","color":"cream","sheet":2}]}
+"layout ge ondu pic add madu" -> {"reply":"Layout-ge ondu photo haakta idini.","actions":[{"do":"add_photo","count":1,"into":"layout"}]}
 "ella sheets alli photos ge white border haku" -> {"reply":"Ella sheets-alli border haakta idini.","actions":[{"do":"photo_style","sheet":"all","place":"all","border":true,"border_color":"white"}]}
 "ella photos black and white madu, ee photo bitu" -> style all photos, then set bw false on the selected one.`;
   }

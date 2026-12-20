@@ -30,6 +30,13 @@ const Render = (() => {
     return { x: (w - iw) * px, y: (h - ih) * py, w: iw, h: ih };
   }
 
+  /* the frame changed from o to it (its left / top edge moved by dx, dy): keep the photo where it was */
+  function cropTo(it, o, dx, dy) {
+    const b = border(o), n = border(it), ar = S.photos[it.photo].ar, r = cover(ar, o.w - 2 * b, o.h - 2 * b, o.px, o.py, o.zoom), iw = it.w - 2 * n, ih = it.h - 2 * n;
+    it.zoom = Math.max(1, r.w / cover(ar, iw, ih, 0, 0, 1).w); const c = cover(ar, iw, ih, 0, 0, it.zoom), ox = c.w - iw, oy = c.h - ih;
+    it.px = ox > .001 ? Math.min(1, Math.max(0, (dx + n - b - r.x) / ox)) : .5; it.py = oy > .001 ? Math.min(1, Math.max(0, (dy + n - b - r.y) / oy)) : .5;
+  }
+
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const col = (c, sp) => {
     if (!c || c[0] !== '@') return c;
@@ -92,13 +99,19 @@ const Render = (() => {
   }
 
   function svgOverlay(it, W, crop) {
-    const hs = W / 160, sw = W / 900;
-    const hd = (x, y, k) => `<rect data-h="${k}" x="${x - hs / 2}" y="${y - hs / 2}" width="${hs}" height="${hs}" fill="#fff" stroke="#e11d2e" stroke-width="${sw}" style="cursor:${k === 'nw' || k === 'se' ? 'nwse' : 'nesw'}-resize"/>`;
-    return `<g transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${it.w / 2} ${it.h / 2})` : ''}">
-      <rect width="${it.w}" height="${it.h}" fill="none" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw * 1.5}" stroke-dasharray="${crop ? sw * 6 : 0}" pointer-events="none"/>
-      ${crop ? '' : hd(0, 0, 'nw') + hd(it.w, 0, 'ne') + hd(it.w, it.h, 'se') + hd(0, it.h, 'sw') +
-        `<line x1="${it.w / 2}" y1="0" x2="${it.w / 2}" y2="${-hs * 2.2}" stroke="#e11d2e" stroke-width="${sw}"/><circle data-h="rot" cx="${it.w / 2}" cy="${-hs * 2.6}" r="${hs * .6}" fill="#e11d2e" style="cursor:grab"/>`}
-      <g data-h="close" style="cursor:pointer" transform="translate(${it.w + hs * 1.3} ${-hs * 1.3})"><title>Remove (close)</title>
+    const hs = W / 160, sw = W / 900, w = it.w, h = it.h, CUR = { nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', n: 'ns', s: 'ns', e: 'ew', w: 'ew' };
+    const hd = (x, y, k) => { const a = /^[ns]$/.test(k) ? 1.9 : 1, b = /^[ew]$/.test(k) ? 1.9 : 1; return `<rect data-h="${k}" x="${x - hs * a / 2}" y="${y - hs * b / 2}" width="${hs * a}" height="${hs * b}" rx="${hs * .2}" fill="#fff" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw}" style="cursor:${CUR[k]}-resize"/>`; };
+    const p = crop && it.kind === 'photo' && it.photo != null && S.photos[it.photo]; let ghost = '';
+    if (p) {   // crop: the rest of the photo shows faintly around the frame
+      const b = border(it), r = cover(p.ar, w - 2 * b, h - 2 * b, it.px, it.py, it.zoom), x = b + r.x, y = b + r.y;
+      ghost = `<g pointer-events="none"><clipPath id="cropghost"><path clip-rule="evenodd" d="M${x} ${y}h${r.w}v${r.h}h${-r.w}zM0 0h${w}v${h}h${-w}z"/></clipPath><image href="${p.thumb}" x="${x}" y="${y}" width="${r.w}" height="${r.h}" preserveAspectRatio="none" opacity=".45" clip-path="url(#cropghost)"/><rect x="${x}" y="${y}" width="${r.w}" height="${r.h}" fill="none" stroke="#22c55e" stroke-width="${sw}" opacity=".7"/>
+        <path d="M${w / 3} 0V${h}M${w * 2 / 3} 0V${h}M0 ${h / 3}H${w}M0 ${h * 2 / 3}H${w}" stroke="#fff" stroke-opacity=".7" stroke-width="${sw}" fill="none"/></g>`;
+    }
+    return `<g transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}">${ghost}
+      <rect width="${w}" height="${h}" fill="none" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw * 1.5}" pointer-events="none"/>
+      ${it.kind === 'text' ? '' : hd(w / 2, 0, 'n') + hd(w, h / 2, 'e') + hd(w / 2, h, 's') + hd(0, h / 2, 'w')}${hd(0, 0, 'nw') + hd(w, 0, 'ne') + hd(w, h, 'se') + hd(0, h, 'sw')}
+      ${crop ? '' : `<line x1="${w / 2}" y1="${-hs / 2}" x2="${w / 2}" y2="${-hs * 2.2}" stroke="#e11d2e" stroke-width="${sw}"/><circle data-h="rot" cx="${w / 2}" cy="${-hs * 2.6}" r="${hs * .6}" fill="#e11d2e" style="cursor:grab"/>`}
+      <g data-h="close" style="cursor:pointer" transform="translate(${w + hs * 1.3} ${-hs * 1.3})"><title>Remove (close)</title>
         <circle r="${hs * 1.05}" fill="#111" stroke="#fff" stroke-width="${sw}"/>
         <path d="M${-hs * .45} ${-hs * .45}L${hs * .45} ${hs * .45}M${hs * .45} ${-hs * .45}L${-hs * .45} ${hs * .45}" stroke="#fff" stroke-width="${sw * 2.2}" stroke-linecap="round"/></g></g>`;
   }
@@ -184,5 +197,5 @@ const Render = (() => {
     return x1 - x0 < 1 || y1 - y0 < 1 ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
-  return { SHAPES, shapePath, cover, svgSpread, svgItem, svgOverlay, drawItem, itemBounds, canvas, col, loadImage };
+  return { cropTo, SHAPES, shapePath, cover, svgSpread, svgItem, svgOverlay, drawItem, itemBounds, canvas, col, loadImage };
 })();

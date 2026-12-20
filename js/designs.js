@@ -222,6 +222,7 @@ const DESIGNS = (() => {
 })();
 
 function pickDesign(n, idx) {
+  if (n > 18) return 'collage2';   // the older designs hold 18 at most
   const by = n <= 1 ? ['story', 'hero', 'fade'] : n <= 3 ? ['hero', 'arch', 'fade', 'polaroid', 'diagonal', 'block', 'story']
     : n <= 6 ? ['block', 'clean', 'arch', 'tight', 'polaroid', 'mosaic', 'hero'] : ['mosaic', 'block', 'tight', 'clean'];
   return by[idx % by.length];
