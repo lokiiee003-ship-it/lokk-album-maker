@@ -58,14 +58,30 @@ const outlineArt = it => {
     ['Fern Garden', 15, 'green', ['pk_el47'], 'pk_el29', 8], ['Sand Shadow', 58, 'beige', ['pk_el50'], 'pk_el24', 7], ['Rose Shadow', 60, 'pink', ['pk_el52'], 'pk_el21', 10],
     ['Linen Paper', 94, 'beige', ['pk_el27', 'pk_el57'], 'pk_el23', 4], ['Soft Sage', 99, 'green', ['pk_el53', 'pk_el47'], 'pk_el41', 0],
   ];
-  const ORDER = ['arch', 'tall', 'circle', 'full', 'oval', 'window', 'capsule', 'heart'];
+  /* more looks from the drawn backdrops: each background used once only */
+  if (typeof BACKDROPS !== 'undefined') {
+    const used = new Set(LOOKS.map(l => l[1])), shade = (h, k) => { const [a, sat, l] = Color.hexToHsl(h); return Color.hslToHex(a, Math.min(1, sat * 1.1), Math.max(0, Math.min(1, l * k))); };
+    const lum = h => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11) / 255; };
+    const CORN = { green: [['pk_el55a', 'pk_el55b'], ['pk_el53'], ['pk_el47'], ['pk_el04'], ['pk_el39']], warm: [['pk_el50'], ['pk_el19', 'pk_el05'], ['pk_el60'], ['pk_el27'], ['pk_el35']], pink: [['pk_el52'], ['pk_el45'], ['pk_el63a', 'pk_el63b'], ['pk_el25']], cool: [['pk_el01'], ['pk_el02'], ['pk_el26']] };
+    const LINES = ['pk_el41', 'pk_el29', 'pk_el23', 'pk_el24', 'pk_el17', 'pk_el21', 'pk_el14', 'pk_el46', 'pk_el20'];
+    const NAMES = { wash: 'Watercolour', leaf: 'Leaf', shadow: 'Shadow', paper: 'Paper', luxe: 'Marble', torn: 'Torn Paper', boho: 'Boho', pattern: 'Pattern', gold: 'Gold Frame' }, cnt = {};
+    const pool = BACKDROPS.list.map((b, i) => [b, i]).filter(([b, i]) => NAMES[b.kind] && !used.has(i) && lum(b.pal[0]) > .8 && lum(b.pal[1] || b.pal[0]) > .45);
+    const byKind = {}; pool.forEach(x => (byKind[x[0].kind] = byKind[x[0].kind] || []).push(x));
+    const order = []; for (let r = 0; order.length < pool.length; r++) for (const k of ['wash', 'leaf', 'shadow', 'paper', 'luxe', 'torn', 'boho', 'pattern', 'gold']) if (byKind[k] && byKind[k][r]) order.push(byKind[k][r]);
+    order.slice(0, 70 - LOOKS.length).forEach(([b, i], n) => {
+      const [hh] = Color.hexToHsl(b.pal[1]), fam = hh > 60 && hh < 170 ? 'green' : hh >= 170 && hh < 290 ? 'cool' : hh >= 290 || hh < 15 ? 'pink' : 'warm';
+      const tone = '#' + shade(b.pal[4] || b.pal[1], .55).slice(1); cnt[b.kind] = (cnt[b.kind] || 0) + 1;
+      LOOKS.push([`${NAMES[b.kind]} ${['Dream', 'Bloom', 'Grace', 'Muse', 'Charm', 'Glow', 'Story', 'Petal', 'Whisper', 'Breeze', 'Pearl', 'Velvet', 'Silk', 'Dawn', 'Mist'][(cnt[b.kind] - 1) % 15]}`, i, tone, b.kind === 'leaf' ? [] : CORN[fam][n % CORN[fam].length], LINES[n % LINES.length], n % 15]);
+    });
+  }
+  const ORDER = ['arch', 'tall', 'circle', 'oval', 'window', 'capsule', 'heart'];
   const NAME = { arch: 'Arch', tall: 'Classic', circle: 'Round', full: 'Full Page', oval: 'Oval', window: 'Soft', capsule: 'Capsule', heart: 'Heart' };
 
-  LOOKS.forEach(([look, bd, tone, corner, line, wi], li) => [0, 1].forEach(j => {
-    const st = ORDER[(li * 2 + j) % ORDER.length] === 'heart' && wi < 11 && ![2, 10, 13].includes(wi) ? 'oval' : ORDER[(li * 2 + j) % ORDER.length];
+  LOOKS.forEach(([look, bd, tone, corner, line, wi], li) => [0].forEach(j => {   // one sheet per background
+    const st = ORDER[li % ORDER.length] === 'heart' && wi < 11 && ![2, 10, 13].includes(wi) ? 'oval' : ORDER[li % ORDER.length];
     const key = 'pm2_' + (look + ' ' + NAME[st]).toLowerCase().replace(/\W+/g, '');
     DESIGNS[key] = { name: `${look} ${NAME[st]}`, basic: 5, premium: true, build({ list, W, H, v }) {
-      const q = Math.abs(v), flip = q % 2 === 1, l = [...list], c = ink[tone];
+      const q = Math.abs(v), flip = q % 2 === 1, l = [...list], c = ink[tone] || tone;
       const half = W / 2, cre = R(flip ? half : 0, 0, half, H), box = R(flip ? 0 : half, 0, half, H);
       const under = [], items = [], top = [];
       /* backdrop: drawn ones fit the whole sheet; photo backdrops cover each page (the right page mirrored) */

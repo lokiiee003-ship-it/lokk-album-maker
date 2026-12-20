@@ -625,9 +625,7 @@ function renderTabInner() {
     }
     body.querySelectorAll('[data-etab]').forEach(b => b.onclick = () => { S.elTab = b.dataset.etab; renderTab(); });
   } else if (S.tab === 'text') {
-    body.innerHTML = `<p class="hint">Style click maadi = current sheet-ge text add. Aamele right side-alli text, font, colour change maadi.</p>
-      <div class="presets">${Object.entries(TEXT_PRESETS).map(([k, p]) => `<button data-preset="${k}" style="font-family:'${p.font}';font-weight:${p.weight || 400};font-style:${p.italic ? 'italic' : 'normal'};letter-spacing:${(p.spacing || 0)}em;${p.upper ? 'text-transform:uppercase;' : ''}${p.fillOpacity === 0 ? 'color:transparent;-webkit-text-stroke:1px #444;' : ''}">${p.text.split('\n')[0]}</button>`).join('')}</div>`;
-    body.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => addText(b.dataset.preset));
+    Texts.panel(body);   // styles + trending texts (js/texts.js)
   } else if (S.tab === 'templates') {
     body.innerHTML = `<label class="usetpl"><input type="checkbox" id="useTpl"${S.useTpl ? ' checked' : ''}> <b>Auto sheets-alli nanna album sheets / PSD designs use maadu</b><br><span class="muted">Photos sankhye-ge sari aago PSD idre (udaharane 3 photo → 3 jaaga iro PSD), adu modalu barutte. Sheet mele "PSD ▶" = mundina PSD.</span></label>
       <h3>My PSD files</h3><div class="btnrow"><button class="primary" id="upTpl">+ Add PSD files</button><button id="psdSheet2">+ PSD on this sheet</button></div>
@@ -799,6 +797,19 @@ function renderProps() {
   const dock = `<details class="boxdock" id="boxDock"${S.boxOpen === false ? '' : ' open'}><summary>▦ ${L('Box sets / Layouts', 'Box sets / Layouts')}</summary>${Frames.panel()}</details>`;
   if (it && it.grp && !multiItems().length) el.insertAdjacentHTML('afterbegin', Frames.props(sp, it) + dock);
   else if (!it && !multiItems().length) { const k = el.querySelector('.kbd'); k ? k.insertAdjacentHTML('beforebegin', dock) : el.insertAdjacentHTML('beforeend', dock); }
+  /* a photo in its box: move it inside, zoom, crop - first thing on the right */
+  if (it && it.kind === 'photo' && it.photo != null && !multiItems().length) {
+    el.insertAdjacentHTML('afterbegin', `<div class="pnav"><h3>${L('Box-olage photo', 'Photo in its box')}</h3>
+      <div class="pad"><span></span><button data-pp="up" title="Mele">↑</button><span></span><button data-pp="left" title="Edakke">←</button><button data-pp="reset" title="${L('Madhya', 'Centre')}">⊙</button><button data-pp="right" title="Balakke">→</button><span></span><button data-pp="down" title="Kelage">↓</button><span></span></div>
+      <div class="btnrow"><button data-pp="zout">− Zoom</button><button data-pp="zin">+ Zoom</button><button data-pp="z1">${L('Full photo', 'Whole photo')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div></div>`);
+    el.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
+      const p = selItem(), sp = curSp(); if (!p || !sp) return; snap(true); const d = b.dataset.pp, st = .06 / Math.max(1, p.zoom);
+      if (d === 'left') p.px = Math.min(1, p.px + st); if (d === 'right') p.px = Math.max(0, p.px - st);
+      if (d === 'up') p.py = Math.min(1, p.py + st); if (d === 'down') p.py = Math.max(0, p.py - st);
+      if (d === 'reset') { p.px = .5; p.py = .5; } if (d === 'zin') p.zoom = Math.min(6, p.zoom * 1.12); if (d === 'zout') p.zoom = Math.max(1, p.zoom / 1.12); if (d === 'z1') { p.zoom = 1; p.px = .5; p.py = .5; }
+      drawSheet(sp); drawOverlay();
+    });
+  }
   const bdk = el.querySelector('#boxDock'); if (bdk) bdk.ontoggle = () => { S.boxOpen = bdk.open; };
   Frames.bind(el); const pb = el.querySelector('#pageBox'); if (pb) pb.ontoggle = () => { S.pageOpen = pb.open; };
 }

@@ -114,6 +114,27 @@ const Frames = (() => {
     const l = local(ms), a = l.r * Math.PI / 180, [mx, my] = mid(l.box), dx = mx - l.cx, dy = my - l.cy, x = l.cx + dx * Math.cos(a) - dy * Math.sin(a), y = l.cy + dx * Math.sin(a) + dy * Math.cos(a);
     return { x: x - l.box.w / 2, y: y - l.box.h / 2, w: l.box.w, h: l.box.h, rot: l.r, kind: 'group' };
   }
+  /* space between the boxes of a layout: the outside stays the same, every box gets smaller or bigger */
+  const solid = o => o.kind === 'photo' || (o.kind === 'block' && !o.deco);
+  function gapOf(parts) {
+    const P = parts.map(p => p.o).filter(solid); let g = Infinity;
+    for (let a = 0; a < P.length; a++) for (let b = 0; b < P.length; b++) { if (a === b) continue; const A = P[a], B = P[b];
+      if (Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y) > .05) { const d = B.x - (A.x + A.w); if (d > -.01) g = Math.min(g, d); }
+      if (Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x) > .05) { const d = B.y - (A.y + A.h); if (d > -.01) g = Math.min(g, d); } }
+    return g === Infinity ? 0 : Math.max(0, g);
+  }
+  function space(sp, it, want) {
+    const l = local(of(sp, it)), B = l.box, now = gapOf(l.parts), d = Math.max(-now, want - now), small = Math.min(...l.parts.filter(p => solid(p.o)).map(p => Math.min(p.o.w, p.o.h)));
+    if (!isFinite(small) || B.w - d <= 0 || B.h - d <= 0 || small - d < .3) return false;
+    const kx = B.w / (B.w - d), ky = B.h / (B.h - d), X = v => B.x + (v - B.x - d / 2) * kx, Y = v => B.y + (v - B.y - d / 2) * ky;
+    for (const { i, o } of l.parts) {
+      if (solid(o)) { i.x = X(o.x + d / 2); i.y = Y(o.y + d / 2); i.w = (o.w - d) * kx; i.h = (o.h - d) * ky; }
+      else { const cx = X(o.x + o.w / 2), cy = Y(o.y + o.h / 2); i.x = cx - o.w / 2; i.y = cy - o.h / 2; }
+      i.rot = o.rot;
+    }
+    if (l.r) turn(l.parts.map(({ i }) => ({ i, o: { ...i } })), l.cx, l.cy, l.r);
+    return true;
+  }
   function resize(sp, it, kx, ky = kx) { const l = local(of(sp, it)); stretch(l, kx, ky, ...mid(l.box)); }
   function fill(sp, it, b) {   // exactly this box (a page, the whole sheet)
     const ms = of(sp, it), f = frame(ms); if (f.rot) turn(ms.map(i => ({ i, o: { ...i } })), f.x + f.w / 2, f.y + f.h / 2, -f.rot);
@@ -134,6 +155,7 @@ const Frames = (() => {
     return (it.bset != null ? `<h3>Box set</h3>${opts()}<p class="hint">${L('Bere set beku andre kelage click maadi.', 'For another set: click one below.')}</p>` : '') + `<h3>Layout</h3>
       ${row('Width (in)', gnum('w', b.w, W))}${row('Height (in)', gnum('h', b.h, H))}
       <label class="row"><span>${L('Width + height ottige', 'Keep the shape')}</span><input type="checkbox" data-glock${S.glock ? ' checked' : ''}></label>
+      ${ms.filter(solid).length > 1 ? row(L('Boxes madhye space (in)', 'Space between boxes (in)'), `<span class="rng"><input type="range" data-gsp min="0" max="1.5" step="0.02" value="${r3(gapOf(local(ms).parts))}"><input type="number" class="val" data-gsp min="0" step="0.05" value="${r3(gapOf(local(ms).parts))}"></span>`) : ''}
       <div class="btnrow"><button data-g="fit">${L('Photo cut illade fit maadi', 'Fit to photo (no cut)')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div>
       ${pages('data-g')}
       <p class="hint">${L('Sheet mele: side-alli iro box eLedre width / height matra, corner eLedre ottige. Crop-alli eLedre photo alle irutte, frame matra badalagutte.', 'On the sheet: side handles change only the width or height, corners change both. In Crop, the photo stays and only the frame moves.')}</p>
@@ -142,6 +164,8 @@ const Frames = (() => {
   }
   document.addEventListener('input', e => {
     const t = e.target; if (t.hasAttribute('data-glock')) { S.glock = t.checked; return; }
+    if (t.hasAttribute && t.hasAttribute('data-gsp')) { const sp = curSp(), it = selItem(); if (!it || !it.grp || !(+t.value >= 0)) return; snap(); space(sp, it, +t.value); drawSheet(sp);
+      const n = r3(gapOf(local(of(sp, it)).parts)); document.querySelectorAll('[data-gsp]').forEach(o => { if (o !== t) o.value = n; }); const bx = local(of(sp, it)).box; document.querySelectorAll('[data-gk]').forEach(o => { o.value = r3(bx[o.dataset.gk]); }); return; }
     const g = t.dataset && t.dataset.gk, sp = curSp(), it = selItem(); if (!g || !it || !it.grp || !(+t.value >= .1)) return;
     snap(); const b = local(of(sp, it)).box, k = +t.value / b[g]; resize(sp, it, g === 'w' || S.glock ? k : 1, g === 'h' || S.glock ? k : 1); drawSheet(sp);
     const n = local(of(sp, it)).box; document.querySelectorAll('[data-gk]').forEach(o => { if (o !== t) o.value = r3(n[o.dataset.gk]); });

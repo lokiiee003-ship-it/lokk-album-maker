@@ -305,3 +305,13 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50
 .right .boxdock .btabs button { flex: 1 1 auto; min-width: 0; }
 .right .boxdock .bxg > * { min-width: 0; }
 .right .boxdock .seg { flex-wrap: wrap; }
+/* text tab */
+.left .presets button.on { outline: 2px solid var(--red, #e31b23); }
+.left .presets button span { font-size: inherit; }
+.left input.tq { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #444; background: #1c1c1e; color: #eee; }
+.left .twords { display: flex; flex-wrap: wrap; gap: 5px; }
+.left .twords button { font-size: 12px; padding: 5px 8px; text-align: left; }
+/* photo in its box: move, zoom, crop */
+.pnav { border: 1px solid #333; border-radius: 8px; padding: 8px; margin-bottom: 10px; }
+.pnav .pad { display: grid; grid-template-columns: repeat(3, 38px); gap: 4px; justify-content: center; margin: 6px 0; }
+.pnav .pad button { padding: 6px 0; font-size: 16px; }
