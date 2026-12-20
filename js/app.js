@@ -607,9 +607,8 @@ function renderTabInner() {
     body.querySelectorAll('[data-theme]').forEach(s => s.onclick = () => { S.theme = s.dataset.theme; S.colorMode = 'fixed'; renderTab(); });
     body.querySelectorAll('[data-sheetcol]').forEach(s => s.onclick = () => { const sp = curSp(); snap(true); sp.accent = s.dataset.sheetcol; renderAll(); });
   } else if (S.tab === 'elements') {
-    const et = S.elTab || 'el', seg = `<div class="seg etabs">${[['el', 'Elements'], ['box', L('Boxes / Layouts', 'Boxes / Layouts')], ['bd', 'Backdrops']].map(([k, l]) => `<button class="${et === k ? 'on' : ''}" data-etab="${k}">${l}</button>`).join('')}</div>`;
-    if (et === 'box') { body.innerHTML = seg + Frames.panel(); Frames.bind(body); }
-    else if (et === 'bd') { body.innerHTML = seg + Backdrop.panel(); Backdrop.bind(body); }
+    const et = S.elTab === 'bd' ? 'bd' : 'el', seg = `<div class="seg etabs">${[['el', 'Elements'], ['bd', 'Backdrops']].map(([k, l]) => `<button class="${et === k ? 'on' : ''}" data-etab="${k}">${l}</button>`).join('')}</div>`;
+    if (et === 'bd') { body.innerHTML = seg + Backdrop.panel(); Backdrop.bind(body); }
     else {
       const all = [...S.assets.values()].filter(a => a.builtin || a.group === 'element' || a.group === 'own' || a.group === 'pack'), ek = S.elKind || '';
       const kinds = [['', L('Ella', 'All')], ['leaf', L('Ele / hoovu', 'Leaves / flowers')], ['line', L('Line / divider', 'Lines / dividers')], ['icon', 'Icons'], ['mine', L('Nanna uploads', 'My uploads')]];
@@ -796,7 +795,11 @@ function renderProps() {
   if (!sp) { el.innerHTML = '<h3>Start</h3><p class="hint">Left side "Upload photos" click maadi, athava Projects-inda hale album open maadi.</p>'; return; }
   const idx = S.spreads.indexOf(sp);
   renderPropsInner(el, sp, it, idx, W, H);
-  if (it && it.grp && !multiItems().length) el.insertAdjacentHTML('afterbegin', Frames.props(sp, it));
+  /* box sets / layouts live here on the right: under the sheet's options, or under a chosen set's options */
+  const dock = `<details class="boxdock" id="boxDock"${S.boxOpen === false ? '' : ' open'}><summary>▦ ${L('Box sets / Layouts', 'Box sets / Layouts')}</summary>${Frames.panel()}</details>`;
+  if (it && it.grp && !multiItems().length) el.insertAdjacentHTML('afterbegin', Frames.props(sp, it) + dock);
+  else if (!it && !multiItems().length) { const k = el.querySelector('.kbd'); k ? k.insertAdjacentHTML('beforebegin', dock) : el.insertAdjacentHTML('beforeend', dock); }
+  const bdk = el.querySelector('#boxDock'); if (bdk) bdk.ontoggle = () => { S.boxOpen = bdk.open; };
   Frames.bind(el); const pb = el.querySelector('#pageBox'); if (pb) pb.ontoggle = () => { S.pageOpen = pb.open; };
 }
 function multiAction(d) {
@@ -850,7 +853,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       <h3>Add to this sheet</h3>
       <div class="btnrow"><button data-do="addtext">Text</button><button data-do="addframe">Empty photo frame</button><button data-do="addblock">Colour block</button><button data-do="addpsd">PSD file</button></div>
       <div class="btnrow"><button data-do="fitsheet">⟳ Fit layout to photos</button>${sp.items.some(i => i.fix) ? `<button data-do="unfix">${L('Decoration edit maadi', 'Edit the decoration')}</button>` : ''}</div>
-      <div class="btnrow"><button data-do="gobox">▦ Box sets / Layouts</button><button data-do="gobd">🖼 Backdrops</button></div>
+      <div class="btnrow"><button data-do="gobd">🖼 Backdrops</button></div>
       ${pagePanel(sp)}
       <div class="kbd">Click = select · Drag = move · Corner = size · Red dot = rotate<br>Photo double-click = crop (drag photo inside, mouse wheel = zoom)<br>Delete = remove · Ctrl+D = duplicate · Arrows = nudge · Ctrl+Z = undo</div>`;
   } else if (it.kind === 'photo') {
@@ -981,7 +984,8 @@ $('#props').addEventListener('click', e => {
   }
   if (d === 'addframe') return addToSheet(photoItem({ x: W * .7, y: H * .25, w: W * .12, h: H * .5 }, null));
   if (d === 'addblock') return addToSheet({ id: uid(), kind: 'block', x: W * .6, y: 0, w: W * .2, h: H * .3, rot: 0, color: '@accent', shape: 'rect', opacity: 1 });
-  if (d === 'gobox' || d === 'gobd') { S.tab = 'elements'; S.elTab = d === 'gobox' ? 'box' : 'bd'; return renderTab(); }
+  if (d === 'gobox') { S.boxOpen = true; S.sel = null; renderProps(); const k = $('#boxDock'); if (k) k.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (d === 'gobd') { S.tab = 'elements'; S.elTab = 'bd'; return renderTab(); }
   if (d === 'unfix') { snap(true); sp.items.forEach(i => { delete i.fix; }); drawSheet(sp); renderProps(); return toast(L('Eega flowers, lines, paper ella click maadi badalisabahudu', 'Flowers, lines and paper can now be clicked and changed'), 5000, true); }
   if (d === 'replacefile') return $('#fileReplace').click();
   if (d === 'clearphoto') { snap(true); it.photo = null; syncIds(sp); redrawItem(sp, it); renderProps(); renderTab(); return status(); }

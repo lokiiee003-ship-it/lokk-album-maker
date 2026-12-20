@@ -34,11 +34,11 @@ const Frames = (() => {
   }
   const again = () => { renderTab(); renderProps(); };
   function bind(body) {
-    body.querySelectorAll('[data-btab]').forEach(b => b.onclick = () => { S.boxTab = b.dataset.btab; renderTab(); });
+    body.querySelectorAll('[data-btab]').forEach(b => b.onclick = () => { S.boxTab = b.dataset.btab; again(); });
     body.querySelectorAll('[data-set]').forEach(b => b.onclick = () => addSet(+b.dataset.set));
     body.querySelectorAll('[data-bo]').forEach(b => b.onclick = () => setOpt(b.dataset.bo, b.dataset.bv));
     body.querySelectorAll('[data-box]').forEach(b => b.onclick = () => addBox(+b.dataset.box));
-    body.querySelectorAll('[data-ffil]').forEach(b => b.onclick = () => { filter = +b.dataset.ffil; renderTab(); });
+    body.querySelectorAll('[data-ffil]').forEach(b => b.onclick = () => { filter = +b.dataset.ffil; again(); });
     body.querySelectorAll('[data-frame]').forEach(b => b.onclick = () => add(b.dataset.frame));
   }
 
@@ -131,7 +131,7 @@ const Frames = (() => {
   const pageBox = k => ({ x: S.size.W * PB[k][0], y: 0, w: S.size.W * PB[k][1], h: S.size.H });
   function props(sp, it) {
     const ms = of(sp, it); if (!ms.length) return ''; const b = local(ms).box, { W, H } = S.size;
-    return (it.bset != null ? `<h3>Box set</h3>${opts()}<p class="hint">${L('Bere set beku andre: Elements → Box sets-alli click maadi.', 'For another set: click one in Elements → Box sets.')}</p>` : '') + `<h3>Layout</h3>
+    return (it.bset != null ? `<h3>Box set</h3>${opts()}<p class="hint">${L('Bere set beku andre kelage click maadi.', 'For another set: click one below.')}</p>` : '') + `<h3>Layout</h3>
       ${row('Width (in)', gnum('w', b.w, W))}${row('Height (in)', gnum('h', b.h, H))}
       <label class="row"><span>${L('Width + height ottige', 'Keep the shape')}</span><input type="checkbox" data-glock${S.glock ? ' checked' : ''}></label>
       <div class="btnrow"><button data-g="fit">${L('Photo cut illade fit maadi', 'Fit to photo (no cut)')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div>
@@ -227,7 +227,7 @@ const Frames = (() => {
     const e = P.filter(i => i.photo == null).length; toast(`"${L(SETS[k][0], SETS[k][1])}" ${L('bantu', 'added')}` + (e ? ` · ${e} ${L('box khaali: Photos tab-alli photo click maadi', 'empty: click photos in the Photos tab')}` : ''), 5000, true); return P.length;
   }
   function setOpt(k, v) {
-    BO[k] = k === 'gap' ? v === 'true' : v; if (k === 'kind') return renderTab(); const it = selItem(), sp = curSp();
+    BO[k] = k === 'gap' ? v === 'true' : v; if (k === 'kind') return again(); const it = selItem(), sp = curSp();
     if (!it || it.bset == null) return again();
     if (k === 'stroke') { snap(true); of(sp, it).forEach(i => { if (i.kind === 'photo' && !i.mask && !i.shadow) Object.assign(i, pen()); }); drawSheet(sp); return again(); }
     addSet(it.bset);
