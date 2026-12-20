@@ -75,7 +75,7 @@ const Render = (() => {
       const a = S.assets.get(it.asset);
       if (a) {
         if (it.tint) s += `<filter id="${id}a" color-interpolation-filters="sRGB"><feFlood flood-color="${col(it.tint, sp)}"/><feComposite in2="SourceGraphic" operator="in"/></filter>`;
-        s += `<image href="${a.url}" width="${w}" height="${h}" preserveAspectRatio="none"${it.flip ? ` transform="translate(${w} 0) scale(-1 1)"` : ''}${it.tint ? ` filter="url(#${id}a)"` : ''}/>`;
+        s += `<image href="${a.tu || a.url}" width="${w}" height="${h}" preserveAspectRatio="none"${it.flip ? ` transform="translate(${w} 0) scale(-1 1)"` : ''}${it.tint ? ` filter="url(#${id}a)"` : ''}/>`;
       }
     }
     return s + '</g>';

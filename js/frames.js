@@ -1,7 +1,12 @@
 /* Frame layouts (folders in the Designs tab). Packs live in frames/*.js, made from the user's own PSDs.
    A frame on a sheet = several items with the same `grp`; they move and resize together. */
 const Frames = (() => {
-  const packs = window.FRAME_PACKS || [];
+  // every "LOKI Templates NN" file goes into one folder
+  const packs = (window.FRAME_PACKS || []).reduce((l, p) => {
+    const nm = p.name.replace(/\s*\d+$/, ''), o = l.find(x => x.name === nm);
+    if (o) { o.frames.push(...p.frames); Object.assign(o.assets, p.assets); } else l.push({ ...p, name: nm });
+    return l;
+  }, []);
   let open = localStorage.getItem('lokk-framepack') ?? (packs[0] ? packs[0].id : ''), filter = 0;
   const slots = f => f.items.filter(i => i.kind === 'photo').length;
 

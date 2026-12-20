@@ -7,7 +7,7 @@ const SIZES = {
 const S = { photos: [], spreads: [], assets: new Map(), templates: [], size: { key: '12x36', W: 36, H: 12 },
   per: 'auto', sort: 'added', colorMode: 'auto', theme: '#9b7bd1', cur: null, sel: null, crop: false, tab: 'photos',
   exportDpi: '300', swap: null, pick: new Set(), pside: 'R', pstyle: 'box', multi: [], view: 1, folders: [], fview: '',
-  upMode: localStorage.getItem('lokk-upmode') || 'auto', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') === '1' };
+  upMode: localStorage.getItem('lokk-upmode') || 'auto', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') !== '0' };
 const $ = s => document.querySelector(s);
 const main = $('#main');
 
@@ -31,7 +31,7 @@ function syncFolderSheet(f) {
   if (!sp) { sp = newSheet(ids, S.spreads.length); sp.folder = f; S.spreads.push(sp); }
   else if (sp.ids.join() !== ids.join()) {
     sp.ids = ids;
-    if (sp.design !== 'pages' && !sp.design.startsWith('tpl:')) { sp.design = pickDesign(ids.length, S.spreads.indexOf(sp)); sp.v = 0; sp.accent = autoAccent(ids); }
+    if (sp.design !== 'pages') { refit(sp); if (!sp.design.startsWith('tpl:')) sp.design = pickDesign(ids.length, S.spreads.indexOf(sp)); sp.v = 0; sp.accent = autoAccent(ids); }
     build(sp);
   }
   return sp;
@@ -201,17 +201,33 @@ function autoAccent(ids) {
   return Color.swatches(ids.map(id => S.photos[id].hist), 1)[0] || S.theme;
 }
 function newSheet(ids, idx, design) {
-  if (!design && S.useTpl) { const m = tplsFor(ids.length); if (m.length) design = 'tpl:' + m[Math.max(0, idx) % m.length].id; }
-  const sp = { sid: uid(), ids: [...ids], design: design || pickDesign(ids.length, idx), v: 0, accent: autoAccent(ids), bg: '#ffffff', items: [] };
+  const sp = { sid: uid(), ids: [...ids], design: design || Sheets.auto(ids, idx), v: 0, accent: autoAccent(ids), bg: '#ffffff', items: [] };
   build(sp, idx);
   return sp;
+}
+/* photos of the sheet that are not inside a layout added by hand */
+function freeIds(sp) { const f = new Set(sp.items.filter(i => i.user && i.kind === 'photo').map(i => i.photo)); return sp.ids.filter(id => !f.has(id)); }
+/* photo count changed: an album-sheet design with other places is swapped for a matching one */
+function refit(sp, i = S.spreads.indexOf(sp)) {
+  if (!sp.design.startsWith('tpl:')) return;
+  const t = S.templates.find(t => 'tpl:' + t.id === sp.design), ids = freeIds(sp);
+  if (ids.length && (!t || tplSlots(t) !== ids.length)) { sp.design = Sheets.auto(ids, i); sp.v = 0; }
+}
+/* Layout ▶ / ◀ : on an album-sheet design go through all that match, then the ready-made designs */
+function nextLayout(sp, d, i = S.spreads.indexOf(sp)) {
+  if (sp.design.startsWith('tpl:')) {
+    const m = tplsFor(freeIds(sp).length), at = m.findIndex(t => 'tpl:' + t.id === sp.design), to = at < 0 ? 0 : at + d;
+    if (m[to]) sp.design = 'tpl:' + m[to].id; else { sp.design = pickDesign(sp.ids.length, i); sp.v = 0; }
+  } else sp.v += d;
+  build(sp, i);
 }
 function build(sp, idx = S.spreads.indexOf(sp)) {
   const { W, H } = S.size;
   if (sp.design.startsWith('tpl:')) {
     const t = S.templates.find(t => 'tpl:' + t.id === sp.design);
-    if (t) return applyTemplate(sp, t);
-    sp.design = pickDesign(sp.ids.length, idx);
+    if (t && tplSlots(t) >= freeIds(sp).length) return applyTemplate(sp, t);
+    sp.design = Sheets.auto(freeIds(sp), idx);   // more photos than places: another design
+    if (sp.design.startsWith('tpl:')) return build(sp, idx);
   }
   if (sp.design === 'pages') return buildPages(sp);
   if (!sp.ids.length && sp.design !== 'blank') { sp.items = sp.items.filter(i => i.kind !== 'photo'); return; }
@@ -320,27 +336,34 @@ function photosFor(sp, side, n) {
 }
 function applyTemplate(sp, t) {
   const { W, H } = S.size; let k = 0;
-  sp.bg = '#ffffff';
+  const left = freeIds(sp), mine = sp.items.filter(i => i.user);   // text / elements / layouts you added stay
+  sp.bg = t.bg || '#ffffff';
   sp.items = t.items.map(ti => {
     const box = { x: ti.nx * W, y: ti.ny * H, w: ti.nw * W, h: ti.nh * H };
-    if (ti.kind === 'art') return { id: uid(), kind: 'art', asset: ti.asset, ...box, rot: 0, opacity: 1, tint: null, flip: false };
-    return photoItem(box, null, { mask: ti.mask, slot: k++ });
+    if (ti.shape === 'circle') { const q = Math.sqrt(box.w * box.h), o = ti.nw * t.aspect / ti.nh; if (Math.abs(o - 1) < .06) { box.x += (box.w - q) / 2; box.y += (box.h - q) / 2; box.w = box.h = q; } }
+    if (ti.kind === 'block') return { id: uid(), kind: 'block', ...box, rot: 0, color: ti.color, shape: 'rect', opacity: ti.opacity ?? 1 };
+    if (ti.kind === 'art') return { id: uid(), kind: 'art', asset: ti.asset, ...box, rot: 0, opacity: ti.opacity ?? 1, tint: ti.tint || null, flip: false };
+    return photoItem(box, null, { mask: ti.mask, shape: ti.shape || 'rect', opacity: ti.opacity ?? 1, bw: !!ti.bw, slot: k++ });
   });
   // each photo goes to the slot whose shape fits it best (portrait → tall slot), biggest slots first
-  const slots = sp.items.filter(i => i.kind === 'photo').sort((a, b) => b.w * b.h - a.w * a.h), left = sp.ids.slice();
+  const slots = sp.items.filter(i => i.kind === 'photo').sort((a, b) => b.w * b.h - a.w * a.h);
   for (const sl of slots) {
     if (!left.length) break;
     let best = 0, bd = Infinity;
     left.forEach((id, j) => { const d = Math.abs(Math.log((sl.w / sl.h) / S.photos[id].ar)); if (d < bd - 1e-9) { bd = d; best = j; } });
     sl.photo = left.splice(best, 1)[0];
   }
-  sp.items.forEach(i => delete i.slot);
+  sp.items.forEach(i => delete i.slot); sp.items.push(...mine);
 }
 const tplSlots = t => t.items.filter(i => i.kind === 'photo').length;
-const tplsFor = n => S.templates.filter(t => tplSlots(t) === n);
+const tplsFor = n => S.templates.filter(t => tplSlots(t) === n && Sheets.fits(t));
 function makeSheets(ids) {
+  const own = S.per === 'auto' && Sheets.group(sortedIds(ids));
+  if (own) own.forEach(g => S.spreads.push(newSheet(g.ids, S.spreads.length, g.design)));
+  else {
   const groups = Engine.group(sortedIds(ids).map(id => ({ id, ar: S.photos[id].ar })), S.per, S.size.W, S.size.H);
   for (const g of groups) S.spreads.push(newSheet(g.map(p => p.id), S.spreads.length));
+  }
   if (!S.cur && S.spreads.length) S.cur = S.spreads[0].sid;
 }
 /* all album photos → exactly N sheets, designed; folder sheets stay as they are */
@@ -370,11 +393,11 @@ function sheetEl(sp, i) {
   const sec = document.createElement('section');
   sec.className = 'sheet' + (sp.sid === S.cur ? ' cur' : ''); sec.dataset.sid = sp.sid;
   const opts = Object.entries(DESIGNS).map(([k, d]) => `<option value="${k}"${sp.design === k ? ' selected' : ''}>${d.name}</option>`).join('') +
-    S.templates.map(t => `<option value="tpl:${t.id}"${sp.design === 'tpl:' + t.id ? ' selected' : ''}>PSD: ${t.name}</option>`).join('') +
+    S.templates.filter(t => sp.design === 'tpl:' + t.id || !t.pack || (tplSlots(t) === sp.ids.length && Sheets.fits(t))).map(t => `<option value="tpl:${t.id}"${sp.design === 'tpl:' + t.id ? ' selected' : ''}>${t.pack ? '📖' : 'PSD:'} ${t.name}</option>`).join('') +
     (sp.design === 'pages' ? '<option value="pages" selected>Left / Right pages</option>' : '');
   sec.innerHTML = `<div class="bar"><b>Sheet ${i + 1}</b>${sp.folder ? `<span class="ftag">📁 ${sp.folder}</span>` : ''}<span class="muted">${sp.ids.length} photos</span>
     <select data-a="design" title="Design">${opts}</select>
-    <button data-a="prev" title="Previous layout">◀</button><button data-a="next" title="Next layout">Layout ▶</button>${S.templates.length ? '<button data-a="tplnext" title="Nimma PSD designs-alli mundina design">PSD ▶</button>' : ''}
+    <button data-a="prev" title="Previous layout">◀</button><button data-a="next" title="Next layout">Layout ▶</button>${S.templates.length ? '<button data-a="tplnext" title="Nimma album sheet designs-alli mundina design">📖 Sheet ▶</button>' : ''}
     <input type="color" data-a="accent" value="${sp.accent}" title="Sheet colour (photos-inda auto)">
     <button data-a="minus" title="Last photo next sheet-ge">− photo</button><button data-a="plus" title="Next sheet-inda ondu photo">+ photo</button>
     <button data-a="fit" title="Photo exchange aada mele, ee sheet-na eega iro photos-ge match aago haage layout maadutte">⟳ Fit to photos</button>
@@ -508,7 +531,7 @@ function renderTab() {
   } else if (S.tab === 'designs') {
     const sp = curSp();
     const sws = sp ? Color.swatches(sp.ids.map(id => S.photos[id].hist), 6) : [];
-    body.innerHTML = Frames.panel() + `<h3>Sheet design</h3><p class="hint">Click = current sheet-ge apply. Same design-alli bere layout beku andre sheet mele "Layout ▶".</p>
+    body.innerHTML = Sheets.panel() + Frames.panel() + `<h3>Sheet design</h3><p class="hint">Click = current sheet-ge apply. Same design-alli bere layout beku andre sheet mele "Layout ▶".</p>
       <div class="designs">${Object.entries(DESIGNS).map(([k, d]) => `<button data-design="${k}" class="${sp && sp.design === k ? 'on' : ''}">${d.name}</button>`).join('')}</div>
       <div class="btnrow"><button id="mixAll">Mix designs on all sheets</button><button id="allSame">This design on all sheets</button></div>
       <h3>Colour</h3>
@@ -517,9 +540,9 @@ function renderTab() {
       <div class="btnrow"><input type="color" id="theme" value="${S.theme}"><button id="applyCol">Apply colour to all sheets</button></div>
       <div class="swatches">${['#9b7bd1', '#7d8f69', '#5f8a83', '#8a8d93', '#b08a96', '#c8a46b', '#7b2d3b', '#2f3e46', '#d98e6b', '#4a6fa5'].map(c => `<span class="sw" data-theme="${c}" style="background:${c}"></span>`).join('')}</div>
       ${sws.length ? `<h3>This sheet's photo colours</h3><div class="swatches">${sws.map(c => `<span class="sw" data-sheetcol="${c}" style="background:${c}" title="${c}"></span>`).join('')}</div>` : ''}`;
-    Frames.bind(body);
+    Sheets.bind(body); Frames.bind(body);
     body.querySelectorAll('[data-design]').forEach(b => b.onclick = () => { const sp = curSp(); if (!sp) return; snap(true); sp.design = b.dataset.design; sp.v = 0; build(sp); S.sel = null; drawSheet(sp); renderAll(); });
-    $('#mixAll').onclick = () => { snap(true); S.spreads.forEach((sp, i) => { sp.design = pickDesign(sp.ids.length, i); sp.v = 0; }); rebuildAll(); renderAll(); };
+    $('#mixAll').onclick = () => { snap(true); S.spreads.forEach(sp => { sp.design = 'blank'; }); S.spreads.forEach((sp, i) => { sp.design = Sheets.auto(sp.ids, i); sp.v = 0; }); rebuildAll(); renderAll(); };
     $('#allSame').onclick = () => { const sp = curSp(); if (!sp) return; snap(true); S.spreads.forEach(s => { s.design = sp.design; s.v = 0; }); rebuildAll(); renderAll(); };
     body.querySelectorAll('[name=cm]').forEach(r => r.onchange = () => { S.colorMode = r.value; });
     $('#theme').oninput = e => { S.theme = e.target.value; };
@@ -540,13 +563,13 @@ function renderTab() {
       <div class="presets">${Object.entries(TEXT_PRESETS).map(([k, p]) => `<button data-preset="${k}" style="font-family:'${p.font}';font-weight:${p.weight || 400};font-style:${p.italic ? 'italic' : 'normal'};letter-spacing:${(p.spacing || 0)}em;${p.upper ? 'text-transform:uppercase;' : ''}${p.fillOpacity === 0 ? 'color:transparent;-webkit-text-stroke:1px #444;' : ''}">${p.text.split('\n')[0]}</button>`).join('')}</div>`;
     body.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => addText(b.dataset.preset));
   } else if (S.tab === 'templates') {
-    body.innerHTML = `<label class="usetpl"><input type="checkbox" id="useTpl"${S.useTpl ? ' checked' : ''}> <b>Auto sheets-alli nanna PSD designs use maadu</b><br><span class="muted">Photos sankhye-ge sari aago PSD idre (udaharane 3 photo → 3 jaaga iro PSD), adu modalu barutte. Sheet mele "PSD ▶" = mundina PSD.</span></label>
+    body.innerHTML = `<label class="usetpl"><input type="checkbox" id="useTpl"${S.useTpl ? ' checked' : ''}> <b>Auto sheets-alli nanna album sheets / PSD designs use maadu</b><br><span class="muted">Photos sankhye-ge sari aago PSD idre (udaharane 3 photo → 3 jaaga iro PSD), adu modalu barutte. Sheet mele "PSD ▶" = mundina PSD.</span></label>
       <h3>My PSD files</h3><div class="btnrow"><button class="primary" id="upTpl">+ Add PSD files</button><button id="psdSheet2">+ PSD on this sheet</button></div>
       <p class="hint"><b>Use as design</b> = sheet design aagi, sheet photos thanaagi jaaga-ge hoguttave. <b>Add on sheet</b> = eega iro sheet mele PSD layers add aagutte. Nimma PSD album templates haaki. "photo" anno hesarina layer, smart object, athava clipping mask base = photo jaaga. Ulidaddu design aagi ulyutte. Click = current sheet-ge apply. Templates ee computer-alle save aagutte.</p>
-      <div class="tpls">${S.templates.map(t => `<div class="tpl" data-tpl="${t.id}"><img src="${t.preview}"><div><span>${t.name} · ${tplSlots(t)} photo jaaga</span></div>
+      <div class="tpls">${S.templates.filter(t => !t.pack).map(t => `<div class="tpl" data-tpl="${t.id}"><img src="${t.preview}"><div><span>${t.name} · ${tplSlots(t)} photo jaaga</span></div>
         <div class="btnrow"><button class="small" data-usetpl="${t.id}">Use as design</button><button class="small" data-addtpl="${t.id}">Add on sheet</button><button class="small" data-deltpl="${t.id}">Delete</button></div></div>`).join('') || '<p class="hint">Innu PSD files illa.</p>'}</div>`;
     $('#upTpl').onclick = () => $('#fileTpl').click();
-    $('#useTpl').onchange = e => { S.useTpl = e.target.checked; localStorage.setItem('lokk-usetpl', S.useTpl ? '1' : '0'); };
+    $('#useTpl').onchange = e => Sheets.setAuto(e.target.checked);
     $('#psdSheet2').onclick = () => $('#filePsdSheet').click();
     body.querySelectorAll('[data-addtpl]').forEach(b => b.onclick = () => placeTemplate(S.templates.find(t => t.id === b.dataset.addtpl)));
     body.querySelectorAll('[data-tpl]').forEach(el => el.onclick = e => {
@@ -597,7 +620,7 @@ function addPhotoToSheet(pid) {
   const empty = sp.items.find(i => i.kind === 'photo' && i.photo == null);
   if (empty) { S.sel = empty.id; return replacePhoto(sp, empty, pid); }
   snap(true); sp.ids.push(pid); if (sp.design === 'blank') sp.design = pickDesign(sp.ids.length, S.spreads.indexOf(sp));
-  build(sp); S.sel = null; drawSheet(sp); renderAll();
+  refit(sp); build(sp); S.sel = null; drawSheet(sp); renderAll();
 }
 
 function removePhoto(pid, bulk) {
@@ -899,12 +922,13 @@ main.addEventListener('click', e => {
   S.cur = sp.sid;
   if (a === 'jpg' || a === 'psd') return exportOne(i, a);
   snap(true);
-  if (a === 'next' || a === 'prev') { sp.v += a === 'next' ? 1 : -1; build(sp, i); S.sel = null; drawSheet(sp); }
+  if (a === 'next' || a === 'prev') { nextLayout(sp, a === 'next' ? 1 : -1, i); S.sel = null; drawSheet(sp); }
   else if (a === 'tplnext') {
-    const m = tplsFor(sp.ids.length), list = m.length ? m : S.templates;
+    const fn = freeIds(sp).length, m = tplsFor(fn), list = m.length ? m : S.templates.filter(t => tplSlots(t) >= fn && Sheets.fits(t)).sort((x, y) => tplSlots(x) - tplSlots(y));
+    if (!list.length) return toast(`${fn} photo-ge album sheet design illa`);
     const at = list.findIndex(t => 'tpl:' + t.id === sp.design), t = list[(at + 1) % list.length];
     sp.design = 'tpl:' + t.id; build(sp, i); S.sel = null; drawSheet(sp); renderProps();
-    toast(m.length ? `PSD: ${t.name} (${at + 2 > list.length ? 1 : at + 2} / ${list.length})` : `${sp.ids.length} photo-ge sari aago PSD illa — "${t.name}" (${tplSlots(t)} photo jaaga) haakide`, 4000);
+    toast(m.length ? `📖 ${t.name} (${at + 2 > list.length ? 1 : at + 2} / ${list.length})` : `${sp.ids.length} photo-ge sari aago sheet illa — "${t.name}" (${tplSlots(t)} photo jaaga) haakide`, 4000);
   }
   else if (a === 'fit') { sp.v = 0; build(sp, i); S.sel = null; drawSheet(sp); toast('Sheet photos-ge match aago layout bantu'); }
   else if (a === 'minus') {
@@ -913,12 +937,12 @@ main.addEventListener('click', e => {
     if (id == null) return; sp.ids.splice(sp.ids.indexOf(id), 1);
     if (!S.spreads[i + 1]) S.spreads.push({ sid: uid(), ids: [], design: 'clean', v: 0, accent: sp.accent, bg: '#ffffff', items: [] });
     const nx = S.spreads[i + 1]; nx.ids.unshift(id); if (nx.design === 'blank') nx.design = 'clean';
-    build(sp, i); build(nx, i + 1); S.sel = null; renderAll();
+    refit(sp, i); refit(nx, i + 1); build(sp, i); build(nx, i + 1); S.sel = null; renderAll();
   } else if (a === 'plus') {
     const nx = S.spreads[i + 1]; if (!nx || !nx.ids.length) return toast('Next sheet-alli photos illa');
     sp.ids.push(nx.ids.shift());
-    if (!nx.ids.length && !nx.items.some(x => x.kind !== 'photo')) S.spreads.splice(i + 1, 1); else build(nx, i + 1);
-    build(sp, i); S.sel = null; renderAll();
+    if (!nx.ids.length && !nx.items.some(x => x.kind !== 'photo')) S.spreads.splice(i + 1, 1); else { refit(nx, i + 1); build(nx, i + 1); }
+    refit(sp, i); build(sp, i); S.sel = null; renderAll();
   } else if (a === 'up' && i > 0) { S.spreads.splice(i, 1); S.spreads.splice(i - 1, 0, sp); renderAll(); }
   else if (a === 'down' && i < S.spreads.length - 1) { S.spreads.splice(i, 1); S.spreads.splice(i + 1, 0, sp); renderAll(); }
   else if (a === 'dup') { const c = JSON.parse(JSON.stringify(sp)); c.sid = uid(); c.items.forEach(x => x.id = uid()); S.spreads.splice(i + 1, 0, c); renderAll(); }
@@ -1225,6 +1249,11 @@ function initTop() {
     }
     S.tab = 'elements'; renderTab(); if (n) toast(`${n} elements add aaythu`);
   };
+  $('#filePack').onchange = async e => {
+    const files = [...e.target.files]; e.target.value = ''; let n = 0;
+    for (const f of files) { try { toast(`${f.name} add aagta ide…`, 60000); n += await Sheets.importFile(f); } catch (err) { console.error(err); toast(`${f.name}: open aaglilla (${err.message})`, 6000); } }
+    if (n) { renderAll(); toast(`${n} album sheets add aaythu — ee browser-alli save aagide`, 5000); }
+  };
   $('#fileTpl').onchange = async e => {
     const files = [...e.target.files]; e.target.value = ''; let n = 0;
     for (const f of files) {
@@ -1240,9 +1269,10 @@ async function init() {
   ORNAMENTS.forEach(o => S.assets.set(o.id, o));
   Frames.load();
   if (await DB.open()) {
-    for (const a of (await DB.all('assets')) || []) { a.url = URL.createObjectURL(a.blob); S.assets.set(a.id, a); }
+    for (const a of (await DB.all('assets')) || []) { a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }
     S.templates = (await DB.all('templates')) || [];
   }
+  Sheets.load();
   renderAll();
   const last = localStorage.getItem('lokk-last-project');
   if (last && DB.ok()) await Project.open(last);
@@ -1300,7 +1330,7 @@ function runCommand(raw) {
   else if (side && has(/next|bere layout|innondu layout|change layout|layout change/) && sp.design === 'pages' && sp.pages[side]) {
     snap(true); sp.pages[side].v = (sp.pages[side].v || 0) + 1; buildPages(sp); drawSheet(sp); done.push(SIDE_NAME[side] + ' bere layout');
   } else if (has(/next|bere layout|innondu layout|change layout|layout change|matte/) && !side && !style && n == null) {
-    snap(true); sp.v++; build(sp); S.sel = null; drawSheet(sp); done.push('Bere layout');
+    snap(true); nextLayout(sp, 1); S.sel = null; drawSheet(sp); done.push('Bere layout');
   } else if (side && has(/clear|empty|khaali|khali|tegi|remove|delete|ಖಾಲಿ/) && !has(/background|bg/)) {
     snap(true); if (sp.design !== 'pages') placePage(sp, side === 'L' ? 'R' : 'L', sp.ids.slice(), 'box');
     clearPage(sp, side); drawSheet(sp); renderTab(); status(); done.push(SIDE_NAME[side] + ' khaali maadide');
@@ -1335,7 +1365,7 @@ function importOptions(ids, target) {
   const opts = [], acc = autoAccent(ids), n = ids.length;
   const mk = (label, fill) => { const sp = { sid: 'pv' + opts.length + '_' + uid(), ids: [...ids], design: 'blank', v: 0, accent: acc, bg: '#ffffff', items: [] }; fill(sp); opts.push({ label, sp }); };
   if (target === 'new') {
-    for (const t of tplsFor(n)) mk('PSD: ' + t.name, sp => { sp.design = 'tpl:' + t.id; build(sp); });
+    for (const t of Sheets.ranked(ids)) mk((t.pack ? '📖 ' : 'PSD: ') + t.name, sp => { sp.design = 'tpl:' + t.id; build(sp); });
     for (const [k, d] of Object.entries(DESIGNS)) {
       if (k === 'blank') continue;
       const seen = new Set();
