@@ -342,3 +342,12 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50
 .gr-s input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--trk, #444); }
 .gr-s input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 2px solid var(--red); }
 .gr-curve { width: 100%; aspect-ratio: 1; border-radius: 6px; cursor: crosshair; touch-action: none; display: block; }
+/* compact sliders: name | slider | number on one line */
+.gr-s { grid-template-columns: 92px 1fr 46px; gap: 6px; margin: 3px 0; }
+.gr-s label { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gr-s input[type=range] { grid-column: 2; grid-row: 1; height: 12px; }
+.gr-s input[type=number] { grid-column: 3; grid-row: 1; width: 46px; padding: 1px 3px; font-size: 11px; }
+.gr-s input[type=range]::-webkit-slider-runnable-track { height: 3px; }
+.gr-s input[type=range]::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -3.5px; border-width: 1.5px; }
+.gr-s input[type=range]::-moz-range-track { height: 3px; }
+.gr-s input[type=range]::-moz-range-thumb { width: 8px; height: 8px; border-width: 1.5px; }

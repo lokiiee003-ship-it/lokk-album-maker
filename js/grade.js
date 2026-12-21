@@ -5,9 +5,9 @@
 const Grade = (() => {
   const HUES = [['red', 0, '#e5484d'], ['orange', 30, '#f08a24'], ['yellow', 60, '#e5c62f'], ['green', 120, '#46a758'],
     ['aqua', 180, '#2bb3c0'], ['blue', 225, '#3e63dd'], ['purple', 275, '#8e4ec6'], ['magenta', 320, '#d6409f']];
-  const blank = () => ({ temp: 0, tint: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, vibrance: 0, saturation: 0, fade: 0,
+  const blank = () => ({ temp: 0, tint: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, vibrance: 0, saturation: 0, fade: 0, skin: 0, noise: 0,
     hsl: {}, curve: { rgb: null, r: null, g: null, b: null }, split: { sh: 220, ss: 0, hh: 40, hs: 0, bal: 0 }, scope: 'photos', look: '' });
-  const keyOf = g => JSON.stringify([g.temp, g.tint, g.exposure, g.contrast, g.highlights, g.shadows, g.whites, g.blacks, g.vibrance, g.saturation, g.fade,
+  const keyOf = g => JSON.stringify([g.temp, g.tint, g.exposure, g.contrast, g.highlights, g.shadows, g.whites, g.blacks, g.vibrance, g.saturation, g.fade, g.skin || 0, g.noise || 0,
     HUES.map(([h]) => g.hsl[h] || 0), ['rgb', 'r', 'g', 'b'].map(c => g.curve[c]), g.split.ss ? [g.split.sh, g.split.ss] : 0, g.split.hs ? [g.split.hh, g.split.hs] : 0, g.split.bal]);
   const NEUTRAL = keyOf(blank());
   const fill = g => { const b = blank(); return g ? { ...b, ...g, hsl: { ...g.hsl }, curve: { ...b.curve, ...g.curve }, split: { ...b.split, ...g.split } } : b; };
@@ -122,6 +122,31 @@ const Grade = (() => {
     const x = cv.getContext('2d', { willReadFrequently: true }), H = cv.height, W = cv.width, step = Math.max(1, Math.floor(4e6 / Math.max(1, W)));
     for (let y = 0; y < H; y += step) { const h = Math.min(step, H - y), im = x.getImageData(0, y, W, h); applyData(im.data, T); x.putImageData(im, 0, y); }
   }
+  /* retouch on a photo canvas: noise remove, then skin soft. Both are edge-keeping blurs (like Surface Blur):
+     flat areas get smooth, edges (eyes, hair, outlines) stay sharp. Skin soft works only on skin colours. */
+  const hasFix = g => !!g && ((g.skin || 0) > 0 || (g.noise || 0) > 0);
+  function retouch(cv, g, k) {
+    if (!hasFix(g)) return;
+    const W = cv.width, H = cv.height, x = cv.getContext('2d', { willReadFrequently: true });
+    const pass = (rad, amt, sig, skinOnly) => {
+      const im = x.getImageData(0, 0, W, H), d = im.data, b = Render.canvas(W, H), bx = b.getContext('2d', { willReadFrequently: true });
+      bx.filter = `blur(${rad.toFixed(2)}px)`; bx.drawImage(cv, 0, 0); const bd = bx.getImageData(0, 0, W, H).data; b.width = b.height = 0;
+      const s2 = 2 * sig * sig;
+      for (let i = 0; i < d.length; i += 4) {
+        const dr = bd[i] - d[i], dg = bd[i + 1] - d[i + 1], db = bd[i + 2] - d[i + 2], df = (Math.abs(dr) + Math.abs(dg) + Math.abs(db)) / 3;
+        let w = amt * Math.exp(-df * df / s2);
+        if (skinOnly) {
+          const r = d[i], gg = d[i + 1], bb = d[i + 2], cb = 128 - .168736 * r - .331264 * gg + .5 * bb, cr = 128 + .5 * r - .418688 * gg - .081312 * bb;
+          const e = Math.max(0, Math.abs(cb - 102) - 22) + Math.max(0, Math.abs(cr - 153) - 18); w *= Math.max(0, 1 - e / 14);
+        }
+        if (w > .002) { d[i] += dr * w; d[i + 1] += dg * w; d[i + 2] += db * w; }
+      }
+      x.putImageData(im, 0, 0);
+    };
+    const n = (g.noise || 0) / 100, s = (g.skin || 0) / 100;
+    if (n) pass(Math.max(.6, k * .006 * (.5 + n)), Math.min(1, n * 1.1), 10 + n * 16, false);
+    if (s) pass(Math.max(.8, k * .028 * (.4 + s)), Math.min(.95, s * 1.05), 22 + s * 26, true);
+  }
   const lutFor = (sp, scope) => sp && on(sp.grade) && (sp.grade.scope || 'photos') === scope ? lutOf(sp.grade) : null;
 
   /* ---------- screen: graded photo thumbs, and a close SVG filter for the rest in 'all' mode ---------- */
@@ -155,7 +180,7 @@ const Grade = (() => {
     ['Warm Wedding', { temp: 18, exposure: .1, contrast: 10, highlights: -20, shadows: 15, vibrance: 20, split: { sh: 30, ss: 10, hh: 40, hs: 8, bal: 0 } }],
     ['Golden Hour', { temp: 30, tint: 5, contrast: 12, highlights: -25, shadows: 20, vibrance: 15, hsl: { orange: [0, 10, 5] }, split: { sh: 25, ss: 8, hh: 42, hs: 20, bal: 10 } }],
     ['Bright & Airy', { exposure: .35, contrast: -15, highlights: -30, shadows: 35, whites: 10, saturation: -10, vibrance: 10, temp: 5, fade: 10 }],
-    ['Skin Glow', { temp: 6, highlights: -15, shadows: 10, hsl: { orange: [0, -6, 18], red: [4, -4, 6] }, vibrance: 8 }],
+    ['Skin Glow', { skin: 35, temp: 6, highlights: -15, shadows: 10, hsl: { orange: [0, -6, 18], red: [4, -4, 6] }, vibrance: 8 }],
     ['Matte Film', { contrast: -10, fade: 35, saturation: -15, split: { sh: 210, ss: 15, hh: 35, hs: 12, bal: 0 }, curve: { rgb: [[0, 22], [70, 64], [190, 200], [255, 245]] } }],
     ['Teal & Orange', { contrast: 15, hsl: { orange: [0, 15, 5], aqua: [-15, 10, 0], blue: [-20, 10, -5], green: [30, -20, 0] }, split: { sh: 195, ss: 30, hh: 30, hs: 25, bal: 0 } }],
     ['Moody', { exposure: -.25, contrast: 25, highlights: -35, shadows: -10, blacks: -15, saturation: -20, temp: -5, fade: 10, split: { sh: 220, ss: 15, hh: 40, hs: 6, bal: 0 } }],
@@ -211,6 +236,8 @@ const Grade = (() => {
         <div class="seg gr-scope"><button data-gscope="photos" class="${g.scope !== 'all' ? 'on' : ''}">${L('Photos maatra', 'Photos only')}</button><button data-gscope="all" class="${g.scope === 'all' ? 'on' : ''}">${L('Poorti sheet', 'Whole sheet')}</button></div>
         <details open><summary>${L('Looks (ready)', 'Looks')}</summary><div class="gr-looks">${LOOKS.map(([nm], k) => `<button data-glook="${k}" class="${g.look === nm ? 'on' : ''}">${nm}</button>`).join('')}</div></details>
         <details open><summary>${L('Basic (light mattu white balance)', 'Basic')}</summary>${BASIC().map(([k, nm, a, b, st, bg]) => slider(k, nm, a, b, st, g[k], bg)).join('')}</details>
+        <details open><summary>${L('Retouch (photo)', 'Retouch (photos)')}</summary>${slider('skin', L('Skin soft', 'Skin soften'), 0, 100, 1, g.skin || 0)}${slider('noise', L('Noise remove', 'Noise reduction'), 0, 100, 1, g.noise || 0)}
+          <p class="hint">${L('Photos-alli maatra. Preview-alli swalpa kammi kaanutte; print (JPG/PSD)-alli full.', 'Photos only. Shows lighter in the preview; full effect in JPG/PSD.')}</p></details>
         <details open><summary>Presence</summary>${PRES().map(([k, nm, a, b, st]) => slider(k, nm, a, b, st, g[k])).join('')}</details>
         <details open><summary>${L('Curves', 'Curves')}</summary><div class="seg gr-ch">${[['rgb', 'RGB'], ['r', 'Red'], ['g', 'Green'], ['b', 'Blue']].map(([c, nm]) => `<button data-gch="${c}" class="${V.ch === c ? 'on' : ''}">${nm}</button>`).join('')}</div>
           <canvas class="gr-curve" width="260" height="260"></canvas><p class="hint">${L('Click = point; drag = badalisi; double click = tegi.', 'Click to add a point, drag to move, double click to remove.')}</p></details>
@@ -237,8 +264,8 @@ const Grade = (() => {
   }
   function bind() {
     const el = V.el;
-    el.querySelectorAll('[data-gk]').forEach(r => r.oninput = () => { setV(r.dataset.gk, +r.value); const n = el.querySelector(`[data-gn="${r.dataset.gk}"]`); if (n) n.value = +(+r.value).toFixed(2); lookOff(); schedule(); });
-    el.querySelectorAll('[data-gn]').forEach(n => n.onchange = () => { const r = el.querySelector(`[data-gk="${n.dataset.gn}"]`); const v = Math.max(+r.min, Math.min(+r.max, +n.value || 0)); r.value = v; n.value = v; setV(n.dataset.gn, v); lookOff(); schedule(); });
+    el.querySelectorAll('[data-gk]').forEach(r => r.oninput = () => { setV(r.dataset.gk, +r.value); const n = el.querySelector(`[data-gn="${r.dataset.gk}"]`); if (n) n.value = +(+r.value).toFixed(2); lookOff(); if (FIX.has(r.dataset.gk)) refix(); else schedule(); });
+    el.querySelectorAll('[data-gn]').forEach(n => n.onchange = () => { const r = el.querySelector(`[data-gk="${n.dataset.gn}"]`); const v = Math.max(+r.min, Math.min(+r.max, +n.value || 0)); r.value = v; n.value = v; setV(n.dataset.gn, v); lookOff(); if (FIX.has(n.dataset.gn)) refix(); else schedule(); });
     el.querySelectorAll('[data-gz]').forEach(l => l.ondblclick = () => { const k = l.dataset.gz, d = k === 'split.sh' ? 220 : k === 'split.hh' ? 40 : 0; setV(k, d); el.querySelector(`[data-gk="${k}"]`).value = d; el.querySelector(`[data-gn="${k}"]`).value = d; schedule(); });
     el.querySelectorAll('[data-gscope]').forEach(b => b.onclick = () => { V.g.scope = b.dataset.gscope; el.querySelectorAll('[data-gscope]').forEach(x => x.classList.toggle('on', x === b)); schedule(); });
     el.querySelectorAll('[data-glook]').forEach(b => b.onclick = () => { const [nm, o] = LOOKS[+b.dataset.glook], sc = V.g.scope; V.g = fill(JSON.parse(JSON.stringify(o))); V.g.scope = sc; V.g.look = nm; layout(); });
@@ -252,15 +279,17 @@ const Grade = (() => {
     }; });
     curveBind();
   }
+  const FIX = new Set(['skin', 'noise']); let ft = 0; const refix = () => { clearTimeout(ft); ft = setTimeout(() => V && load(true), 250); };
   const lookOff = () => V.el.querySelectorAll('[data-glook]').forEach(b => b.classList.remove('on'));
   let raf = 0; const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { paint(); drawCurve(); }); };
 
   /* preview: the sheet once, plus a mask of where photos show */
   const bms = new Map();
-  async function load() {
+  async function load(again) {
     const sp = S.spreads[V.i], { W, H: SH } = S.size, view = V.el.querySelector('.gr-view'), v = V;
     const pw = Math.min(2000, Math.round(Math.max(800, view.clientWidth - 30) * Math.min(2, devicePixelRatio || 1))), k = pw / W, ph = Math.round(SH * k);
-    const res = { photo: id => { if (!bms.has(id)) bms.set(id, createImageBitmap(S.photos[id].file, { resizeWidth: 1400, resizeQuality: 'medium' }).catch(() => createImageBitmap(S.photos[id].thumbBlob))); return bms.get(id); }, raw: true };
+    if (again && !V.base) return;
+    const res = { fix: V.g, photo: id => { if (!bms.has(id)) bms.set(id, createImageBitmap(S.photos[id].file, { resizeWidth: 1400, resizeQuality: 'medium' }).catch(() => createImageBitmap(S.photos[id].thumbBlob))); return bms.get(id); }, raw: true };
     await Promise.all(sp.items.filter(i => i.kind === 'text').map(i => document.fonts.load(`${i.italic ? 'italic ' : ''}${i.weight} 40px "${i.font}"`, i.text).catch(() => 0)));
     const base = Render.canvas(pw, ph), bx = base.getContext('2d', { willReadFrequently: true });
     bx.fillStyle = Render.col(sp.bg, sp); bx.fillRect(0, 0, pw, ph);
@@ -318,5 +347,5 @@ const Grade = (() => {
   }
   window.addEventListener('resize', () => { if (V && V.base) fitView(); });
 
-  return { open, close, run, lutFor, thumb, svgOn, svgDef, on, LOOKS, fnOf, get view() { return V; } };
+  return { open, close, run, retouch, hasFix, lutFor, thumb, svgOn, svgDef, on, LOOKS, fnOf, get view() { return V; } };
 })();

@@ -160,6 +160,7 @@ const Render = (() => {
         t.filter = [it.bw ? 'grayscale(1)' : '', it.blur ? `blur(${it.blur * k}px)` : ''].join(' ').trim() || 'none';
         t.drawImage(bmp, r.x - ex, r.y - ex, r.w + 2 * ex, r.h + 2 * ex);
         t.filter = 'none';
+        if (typeof Grade !== 'undefined') { const fx = res.fix !== undefined ? res.fix : sp.grade; if (Grade.hasFix(fx)) Grade.retouch(tmp, fx, k); }   // skin soft, noise remove
         const gl = !res.raw && typeof Grade !== 'undefined' && Grade.lutFor(sp, 'photos'); if (gl) Grade.run(tmp, gl);   // colour grading of photos
       } else { t.fillStyle = res.slots ? '#d6d6d6' : '#ffffff'; t.fillRect(0, 0, iw, ih); }   // an empty place prints as plain white
       if (it.fade && !res.mask) { t.fillStyle = `rgba(255,255,255,${it.fade})`; t.fillRect(0, 0, iw, ih); }
