@@ -445,7 +445,7 @@ function sheetEl(sp, i) {
     <span class="sp"></span>
     <button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button>
     <button data-a="dup">Duplicate</button><button data-a="new">+ New sheet</button><button data-a="del" title="Delete sheet">✕</button>
-    <button data-a="jpg">JPG</button><button data-a="psd">PSD</button></div>
+    <button data-a="grade" class="${Grade.on(sp.grade) ? 'on' : ''}" title="${L('Photoshop tara colour grading', 'Colour grading, like Photoshop')}">🎨 Colour${Grade.on(sp.grade) ? ' ✓' : ''}</button><button data-a="jpg">JPG</button><button data-a="psd">PSD</button></div>
     <div class="paper"></div>`;
   sec.querySelector('.paper').innerHTML = Render.svgSpread(sp, S.size.W, S.size.H);
   return sec;
@@ -1026,6 +1026,7 @@ main.addEventListener('click', e => {
   const sec = b.closest('.sheet'), sp = spBySid(sec.dataset.sid), i = S.spreads.indexOf(sp), a = b.dataset.a;
   S.cur = sp.sid;
   if (a === 'jpg' || a === 'psd') return exportOne(i, a);
+  if (a === 'grade') return Grade.open(i);
   snap(true);
   if (a === 'next' || a === 'prev') { nextLayout(sp, a === 'next' ? 1 : -1, i); S.sel = null; drawSheet(sp); }
   else if (a === 'tplnext') {
@@ -1347,6 +1348,7 @@ function initTop() {
   $('#undo').onclick = () => undoRedo(hist.undo, hist.redo);
   $('#redo').onclick = () => undoRedo(hist.redo, hist.undo);
   $('#jpgAll').onclick = () => S.spreads.length && exportAll('jpg');
+  $('#gradeBtn').onclick = () => Grade.open();
   $('#psdAll').onclick = () => S.spreads.length && exportAll('psd');
   document.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { S.tab = b.dataset.tab; renderTab(); } };
   $('#filePhotos').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; await addFiles(f, S.fview ? { folder: S.fview } : {}); };

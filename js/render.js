@@ -54,7 +54,8 @@ const Render = (() => {
   /* ---------- SVG ---------- */
   function svgItem(sp, it, pre) {
     const id = pre + it.id, w = it.w, h = it.h;
-    let s = `<g data-id="${it.id}" transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}" opacity="${it.opacity ?? 1}"${it.fix ? ' pointer-events="none"' : ''}>`;
+    const gf = it.kind !== 'photo' && typeof Grade !== 'undefined' && Grade.svgOn(sp) ? ` filter="url(#${pre}gr)"` : '';
+    let s = `<g data-id="${it.id}"${gf} transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}" opacity="${it.opacity ?? 1}"${it.fix ? ' pointer-events="none"' : ''}>`;
     if (it.kind === 'block') {
       s += `<path d="${shapePath(it.shape || 'rect', w, h)}" fill="${col(it.color, sp)}"/>`;
     } else if (it.kind === 'photo') {
@@ -70,7 +71,7 @@ const Render = (() => {
         const r = cover(p.ar, w - 2 * b, h - 2 * b, it.px, it.py, it.zoom), ex = it.blur ? it.blur * 3 : 0;
         const f = it.bw || it.blur;
         if (f) s += `<filter id="${id}f" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">${it.bw ? '<feColorMatrix type="saturate" values="0"/>' : ''}${it.blur ? `<feGaussianBlur stdDeviation="${it.blur}"/>` : ''}</filter>`;
-        s += `<image href="${p.thumb}" x="${b + r.x - ex}" y="${b + r.y - ex}" width="${r.w + 2 * ex}" height="${r.h + 2 * ex}" preserveAspectRatio="none"${f ? ` filter="url(#${id}f)"` : ''}/>`;
+        s += `<image href="${(typeof Grade !== 'undefined' && Grade.thumb(sp, it.photo)) || p.thumb}" x="${b + r.x - ex}" y="${b + r.y - ex}" width="${r.w + 2 * ex}" height="${r.h + 2 * ex}" preserveAspectRatio="none"${f ? ` filter="url(#${id}f)"` : ''}/>`;
       } else {
         s += `<rect x="${b}" y="${b}" width="${w - 2 * b}" height="${h - 2 * b}" fill="#d6d6d6"/><text x="${w / 2}" y="${h / 2}" font-size="${Math.min(w, h) * .12}" text-anchor="middle" dominant-baseline="middle" fill="#888" font-family="sans-serif">+ photo</text>`;
       }
@@ -99,7 +100,7 @@ const Render = (() => {
   function svgSpread(sp, W, H) {
     const pre = sp.sid + '_';
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-sid="${sp.sid}">
-      <rect width="${W}" height="${H}" fill="${col(sp.bg, sp)}" data-bg="1"/>
+      ${typeof Grade !== 'undefined' ? Grade.svgDef(sp, pre + 'gr') : ''}<rect width="${W}" height="${H}" fill="${col(sp.bg, sp)}" data-bg="1"${typeof Grade !== 'undefined' && Grade.svgOn(sp) ? ` filter="url(#${pre}gr)"` : ''}/>
       ${sp.items.map(it => svgItem(sp, it, pre)).join('')}
       <line x1="${W / 2}" y1="0" x2="${W / 2}" y2="${H}" stroke="#000" stroke-opacity=".12" stroke-width="${W / 2000}" pointer-events="none"/>
       <g class="ovl"></g></svg>`;
@@ -143,30 +144,32 @@ const Render = (() => {
     } else if (it.kind === 'photo') {
       const b = border(it) * k, outer = new Path2D(shapePath(it.shape, w, h));
       const inner = b ? new Path2D(shapePath(it.shape, w - 2 * b, h - 2 * b, b, b)) : outer;
-      if (it.shadow) {
+      if (it.shadow && !res.mask) {
         ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 2 * it.shadow * k;
         ctx.shadowOffsetX = it.shadow * .4 * k; ctx.shadowOffsetY = it.shadow * .6 * k;
         ctx.fillStyle = b ? col(it.borderColor, sp) : '#000'; ctx.fill(outer); ctx.restore();
       }
-      if (b) { ctx.fillStyle = col(it.borderColor, sp); ctx.fill(outer); }
+      if (b) { ctx.fillStyle = res.mask ? '#000' : col(it.borderColor, sp); ctx.fill(outer); }
       const iw = w - 2 * b, ih = h - 2 * b;
       const tmp = canvas(iw, ih), t = tmp.getContext('2d');
       const p = it.photo != null && S.photos[it.photo];
-      if (p) {
+      if (res.mask) { t.fillStyle = '#fff'; t.fillRect(0, 0, iw, ih); }
+      else if (p) {
         const bmp = await res.photo(it.photo), r = cover(p.ar, iw, ih, it.px, it.py, it.zoom), ex = it.blur ? it.blur * 3 * k : 0;
         t.imageSmoothingQuality = 'high';
         t.filter = [it.bw ? 'grayscale(1)' : '', it.blur ? `blur(${it.blur * k}px)` : ''].join(' ').trim() || 'none';
         t.drawImage(bmp, r.x - ex, r.y - ex, r.w + 2 * ex, r.h + 2 * ex);
         t.filter = 'none';
+        const gl = !res.raw && typeof Grade !== 'undefined' && Grade.lutFor(sp, 'photos'); if (gl) Grade.run(tmp, gl);   // colour grading of photos
       } else { t.fillStyle = res.slots ? '#d6d6d6' : '#ffffff'; t.fillRect(0, 0, iw, ih); }   // an empty place prints as plain white
-      if (it.fade) { t.fillStyle = `rgba(255,255,255,${it.fade})`; t.fillRect(0, 0, iw, ih); }
+      if (it.fade && !res.mask) { t.fillStyle = `rgba(255,255,255,${it.fade})`; t.fillRect(0, 0, iw, ih); }
       const mask = it.mask && S.assets.get(it.mask);
       if (mask) {
         t.globalCompositeOperation = 'destination-in';
         t.drawImage(await loadImage(mask.url), 0, 0, iw, ih);
         ctx.drawImage(tmp, b, b);
       } else { ctx.save(); ctx.clip(inner); ctx.drawImage(tmp, b, b); ctx.restore(); }
-      if (pen(it)) { ctx.save(); ctx.clip(outer); ctx.lineWidth = 2 * pen(it) * k; ctx.strokeStyle = col(it.borderColor, sp); ctx.stroke(outer); ctx.restore(); }
+      if (pen(it)) { ctx.save(); ctx.clip(outer); ctx.lineWidth = 2 * pen(it) * k; ctx.strokeStyle = res.mask ? '#000' : col(it.borderColor, sp); ctx.stroke(outer); ctx.restore(); }
       tmp.width = tmp.height = 0;
     } else if (it.kind === 'text') {
       const lines = textLines(it), size = it.size * k;

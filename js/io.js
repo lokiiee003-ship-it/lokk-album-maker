@@ -71,6 +71,7 @@ const IO = (() => {
     const { W, H } = S.size, c = Render.canvas(W * PPI, H * PPI), ctx = c.getContext('2d');
     ctx.fillStyle = Render.col(sp.bg, sp); ctx.fillRect(0, 0, c.width, c.height);
     for (const it of sp.items) await Render.drawItem(ctx, sp, it, PPI, res);
+    const gl = Grade.lutFor(sp, 'all'); if (gl) Grade.run(c, gl);   // colour grading of the whole sheet
     return c;
   }
 
@@ -99,13 +100,14 @@ const IO = (() => {
     try {
       const bg = Render.canvas(PW, PH), bctx = bg.getContext('2d');
       bctx.fillStyle = Render.col(sp.bg, sp); bctx.fillRect(0, 0, PW, PH);
+      const gl = Grade.lutFor(sp, 'all'); if (gl) Grade.run(bg, gl);
       const children = [{ name: 'Background', left: 0, top: 0, canvas: bg }];
       for (const it of sp.items) {
         const b = Render.itemBounds(it, PPI, PW, PH);
         if (!b) continue;
         const c = Render.canvas(b.w, b.h), ctx = c.getContext('2d');
         ctx.translate(-b.x, -b.y);
-        await Render.drawItem(ctx, sp, it, PPI, { ...res, slots: true });
+        await Render.drawItem(ctx, sp, it, PPI, { ...res, slots: true }); if (gl) Grade.run(c, gl);
         children.push({ name: layerName(it), left: b.x, top: b.y, canvas: c });
       }
       const comp = await composite(sp, res);
