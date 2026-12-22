@@ -5,7 +5,7 @@ const SIZES = {
   '18x24': [24, 18, '24 × 18'], custom: [24, 12, 'Custom…'],
 };
 const S = { photos: [], spreads: [], assets: new Map(), templates: [], size: { key: '12x36', W: 36, H: 12 },
-  per: 'auto', sort: 'added', colorMode: 'auto', theme: '#9b7bd1', cur: null, sel: null, crop: false, tab: 'photos',
+  per: 'auto', sort: 'story', colorMode: 'auto', theme: '#9b7bd1', cur: null, sel: null, crop: false, tab: 'photos',
   exportDpi: '300', swap: null, pick: new Set(), pside: 'R', pstyle: 'box', multi: [], view: 1, folders: [], fview: '',
   upMode: localStorage.getItem('lokk-upmode') || 'auto', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') !== '0', smart: localStorage.getItem('lokk-smart') !== '0',
   glock: false, people: [], peopleOn: true, lang: localStorage.getItem('lokk-lang') === 'en' ? 'en' : 'kn' };
@@ -97,7 +97,7 @@ function undoRedo(from, to) {
 
 /* ---------- projects: saved on this computer (IndexedDB), original photo files kept as they are ---------- */
 const Project = (() => {
-  let id = null, name = '', timer = null, busy = false, again = false;
+  let id = null, name = '', timer = null, busy = false, again = false, warned = 0;
   const label = t => { const el = $('#saveState'); if (el) el.textContent = t; };
   function dirty() { if (!id && !S.photos.length) return; label('Saving…'); clearTimeout(timer); timer = setTimeout(save, 1500); }
   async function save() {
@@ -109,14 +109,16 @@ const Project = (() => {
       if (!id) { id = 'p' + Date.now().toString(36); name = name || 'Album ' + new Date().toLocaleDateString('en-IN'); $('#projName').value = name; }
       for (const p of S.photos) if (p && p.removed && p.saved) { await DB.del('photos', id + '/' + p.id); p.saved = false; }
       for (const p of S.photos) if (p && !p.removed && !p.saved && p.file) {
-        await DB.put('photos', { key: id + '/' + p.id, file: p.file, thumb: p.thumbBlob });
-        p.saved = true;
+        await DB.put('photos', { key: id + '/' + p.id, file: p.copy || p.file, thumb: p.thumbBlob }).catch(async e => { if (e?.name !== 'QuotaExceededError') throw e; p.lite = 2; await DB.put('photos', { key: id + '/' + p.id, file: p.thumbBlob, thumb: p.thumbBlob }); });   // no room at all: at least the preview
+        p.saved = true; p.copy = null;
       }
-      await DB.put('projects', { id, name, updated: Date.now(), size: S.size, per: S.per, sort: S.sort, colorMode: S.colorMode, theme: S.theme,
+      await DB.put('projects', { id, name, story: 1, updated: Date.now(), size: S.size, per: S.per, sort: S.sort, colorMode: S.colorMode, theme: S.theme,
         exportDpi: S.exportDpi, spreads: S.spreads, uid: UID,
-        photos: S.photos.map(p => p && !p.removed ? { id: p.id, name: p.name, lm: p.lm, w: p.w, h: p.h, ar: p.ar, hist: p.hist, folder: p.folder, star: p.star, faces: p.faces } : null), folders: S.folders, people: S.people, peopleOn: S.peopleOn });
+        photos: S.photos.map(p => p && !p.removed ? { id: p.id, name: p.name, lm: p.lm, shot: p.shot, bytes: p.bytes, lite: p.lite, w: p.w, h: p.h, ar: p.ar, hist: p.hist, folder: p.folder, star: p.star, faces: p.faces, fb: p.fb } : null), folders: S.folders, people: S.people, peopleOn: S.peopleOn });
       localStorage.setItem('lokk-last-project', id);
-      label('Saved ✓ ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+      const low = S.photos.filter(p => p && !p.removed && p.lite === 2).length;
+      if (low) { if (low !== warned) toast(L(`Computer storage full: ${low} photos preview maatra save aagive. Ivattu ne export maadi, athava jaaga maadi photos matte upload maadi`, `Storage is full: only a preview of ${low} photos is saved. Export today, or free some space and upload the photos again`), 12000); warned = low; label(L('⚠ Storage full: preview maatra save', '⚠ Storage full: only previews saved')); }
+      else label('Saved ✓ ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
     } catch (e) { console.error(e); label('Save failed: ' + e.message); }
     busy = false;
     if (again) { again = false; save(); }
@@ -131,7 +133,7 @@ const Project = (() => {
       if (!r) return { id: i, removed: true };
       return { ...m, name: cleanName(m.name), file: r.file, thumbBlob: r.thumb, thumb: URL.createObjectURL(r.thumb), saved: true };
     });
-    Object.assign(S, { size: pr.size, per: pr.per, sort: pr.sort, colorMode: pr.colorMode, theme: pr.theme, exportDpi: pr.exportDpi || '300',
+    Object.assign(S, { size: pr.size, per: pr.per, sort: pr.sort === 'added' && !pr.story ? 'story' : pr.sort, colorMode: pr.colorMode, theme: pr.theme, exportDpi: pr.exportDpi || '300',
       spreads: pr.spreads, sel: null, crop: false, swap: null, folders: pr.folders || [], fview: '', people: pr.people || [], peopleOn: pr.peopleOn !== false, pick: new Set() }); People.touch();
     S.spreads.forEach(sp => sp.items.forEach(it => { if (it.photo != null && (!S.photos[it.photo] || S.photos[it.photo].removed)) it.photo = null; }));
     S.cur = S.spreads[0] ? S.spreads[0].sid : null;
@@ -161,9 +163,18 @@ const Project = (() => {
 /* ---------- photos ---------- */
 async function addFiles(list, opts = {}) {
   const files = [...list].filter(f => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
-  const added = [], skipped = [];
+  const added = [], skipped = [], used = new Set(S.spreads.flatMap(sp => sp.ids)); let same = 0, back = 0;
+  /* the browser gives a limited room for saving: when the originals do not fit, a 300 DPI print copy is saved (this session still uses the original) */
+  const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null, total = files.reduce((s, f) => s + f.size, 0) + S.photos.reduce((s, p) => s + (p && !p.removed && !p.saved && p.file ? p.file.size : 0), 0);
+  const small = !!(est && est.quota && total > (est.quota - est.usage) * .8), PRINT = Math.round(Math.max(S.size.W / 2, S.size.H) * 300);
   let n = 0;
   for (const f of files) {
+    if (n && n % 8 === 0) Project.save();   // saved while loading: closing the page in between does not lose them
+    const old = S.photos.find(p => p && !p.removed && p.bytes === f.size && p.lm === f.lastModified && p.name === cleanName(f.name) && (p.folder || '') === (opts.folder || ''));
+    if (old) {   // the same file again: not twice in the album
+      n++; if (old.lite) { old.file = f; old.lite = 0; old.saved = small; back++; if (small) old.lite = 1; } else same++;
+      if (opts.noSheets || opts.folder || !used.has(old.id)) added.push(old.id); continue;
+    }
     $('#status').textContent = `Loading photo ${++n} / ${files.length}…`;
     try {
       const bmp = await createImageBitmap(f);
@@ -171,18 +182,23 @@ async function addFiles(list, opts = {}) {
       const cv = Render.canvas(w * k, h * k), cx = cv.getContext('2d');
       cx.drawImage(bmp, 0, 0, cv.width, cv.height);
       const sm = Render.canvas(64, 64 * h / w); sm.getContext('2d').drawImage(bmp, 0, 0, sm.width, sm.height);
+      let copy = null; if (small && f.size > 3e6) { const z = Math.min(1, PRINT / Math.max(w, h)), pc = Render.canvas(w * z, h * z), px = pc.getContext('2d'); px.imageSmoothingQuality = 'high'; px.drawImage(bmp, 0, 0, pc.width, pc.height); copy = await new Promise(r => pc.toBlob(r, 'image/jpeg', .93)); pc.width = pc.height = 0; if (copy && copy.size > f.size) copy = null; }
       bmp.close();
       const hst = Color.histogram(sm.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, sm.width, sm.height));
       const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
       const id = S.photos.length;
-      S.photos.push({ id, file: f, name: cleanName(f.name), lm: f.lastModified, w, h, ar: w / h, thumb: URL.createObjectURL(blob), thumbBlob: blob, hist: hst });
+      S.photos.push({ id, file: f, name: cleanName(f.name), lm: f.lastModified, shot: await Pro.shot(f), bytes: f.size, copy, lite: copy ? 1 : 0, w, h, ar: w / h, thumb: URL.createObjectURL(blob), thumbBlob: blob, hist: hst });
       added.push(id);
     } catch (e) { skipped.push(f.name); }
   }
+  if (same && !opts.noSheets) toast(L(`${same} photos munche ne ive, matte serisilla`, `${same} photos were already here and were not added twice`), 5000);
+  if (back) toast(L(`${back} original photos matte sikkavu`, `${back} original photos are back`), 5000);
+  if (small && !same && !back) toast(L('Photos tumba dodda: album-ge 300 DPI print copy save aagutte. Original quality export ivattu ne maadabahudu', 'These photos are very large: a 300 DPI print copy is saved with the album. Full original quality export works until you close this page'), 9000);
   if (skipped.length) toast(`${skipped.length} photo open aaglilla: ${skipped.slice(0, 3).join(', ')}`, 5000);
   if (added.length && S.people.length && People.active()) { try { await People.scan(added); } catch (e) { console.error(e); } }   // so the sheets know who is in them
   const manual = S.upMode === 'manual' && !opts.noSheets && !opts.folder;
   if (manual && added.length) toast(`${added.length} photos library-ge bandvu. Bekaada photos ✓ maadi → "⤓ Import" ottiri`, 6000);
+  if (!manual && !opts.noSheets && added.length && S.smart && S.upMode !== 'manual') await People.look(added).catch(e => console.error(e));   // to know which photo should be the big one
   if (manual) { /* library only: you choose which photos go together */ }
   else if (opts.folder && added.length) { added.forEach(id => { S.photos[id].folder = opts.folder; }); snap(true); syncFolderSheet(opts.folder); }
   else if (!opts.noSheets && added.length) { snap(true); makeSheets(added); }
@@ -192,7 +208,8 @@ async function addFiles(list, opts = {}) {
 }
 function sortedIds(ids) {
   const a = [...ids];
-  if (S.sort === 'name') a.sort((x, y) => S.photos[x].name.localeCompare(S.photos[y].name, undefined, { numeric: true }));
+  if (S.sort === 'story') Pro.story(a);
+  else if (S.sort === 'name') a.sort((x, y) => S.photos[x].name.localeCompare(S.photos[y].name, undefined, { numeric: true }));
   else if (S.sort === 'date') a.sort((x, y) => S.photos[x].lm - S.photos[y].lm || x - y);
   else a.sort((x, y) => x - y);
   return a;
@@ -397,7 +414,7 @@ function applyTemplate(sp, t) {
 const tplSlots = t => t.items.filter(i => i.kind === 'photo').length;
 const tplsFor = n => S.templates.filter(t => tplSlots(t) === n && Sheets.fits(t) && Sheets.good(t));
 function makeSheets(ids) {
-  const own = S.per === 'auto' && (S.smart ? Smart.group(sortedIds(ids)).map(g => ({ ids: g })) : Sheets.group(sortedIds(ids)));
+  const own = S.per === 'auto' && (S.smart ? Pro.group(sortedIds(ids)).map(g => ({ ids: g })) : Sheets.group(sortedIds(ids)));
   if (own) own.forEach(g => S.spreads.push(newSheet(g.ids, S.spreads.length, g.design)));
   else {
   const groups = Engine.group(sortedIds(ids).map(id => ({ id, ar: S.photos[id].ar })), S.per, S.size.W, S.size.H);
@@ -412,7 +429,7 @@ function makeAlbumN(N, o = {}) {   // o.ids = only these photos, in this order; 
   N = Math.max(1, Math.min(+N || 1, ids.length));
   const keep = S.spreads.filter(sp => sp.folder), was = o.add ? S.spreads.filter(sp => !sp.folder) : [];
   snap(true); S.spreads = was; S.cur = null; S.sel = null;
-  const groups = Engine.groupCount(ids.map(id => ({ id, ar: S.photos[id].ar })), N, S.size.W, S.size.H);
+  const groups = S.smart ? Pro.split(ids, N).map(g => g.map(id => ({ id }))) : Engine.groupCount(ids.map(id => ({ id, ar: S.photos[id].ar })), N, S.size.W, S.size.H);
   groups.forEach(g => S.spreads.push(newSheet(g.map(p => p.id), S.spreads.length)));
   S.cur = S.spreads[o.add ? S.spreads.length - groups.length : 0]?.sid; S.spreads.push(...keep);
   renderAll(); const first = main.querySelector('.sheet.cur'); if (first) first.scrollIntoView({ block: 'start' });
@@ -547,7 +564,7 @@ function renderTabInner() {
       ${un ? `<button id="mkUnused">Sheets from unused (${un})</button>` : ''}<button id="remake">↻ Re-make album</button></div>
       <div class="btnrow"><button id="delSheets" class="danger">Delete all sheets</button><button id="clearLib" class="danger">Remove all photos</button></div>
       <div class="btnrow"><label>Photos / sheet <select id="per">${['auto', 1, 2, 3, 4, 5, 6, 7, 8, 9].map(v => `<option${String(v) === String(S.per) ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label>Order <select id="sort"><option value="added">As added</option><option value="name">Name</option><option value="date">Date</option></select></label></div>
+      <label>Order <select id="sort"><option value="story">${L('Photo tegeda time', 'Time taken')}</option><option value="added">As added</option><option value="name">Name</option><option value="date">Date</option></select></label></div>
       ${S.pick.size ? `<div class="btnrow"><span class="pickinfo">✓ ${S.pick.size} photos select aagive → right panel "Place on…" athava message</span><button id="pickClear" class="small">Clear ✓</button></div>` : ''}
       <p class="hint"><b>✓</b> = page creation-ge photos select maadi. Sheet-alli photo select maadi, illi photo click maadidre <b>replace</b> aagutte. Select illade click maadidre current sheet-ge <b>add</b> aagutte. Drag maadi sheet mele haakabahudu. Yellow = innu use aagilla.</p>
       <div class="thumbs">${live.map(p => `<div class="thumb${used.has(p.id) ? '' : ' unused'}" draggable="true" data-photo="${p.id}" title="${p.name} (${p.w}×${p.h})" style="background-image:url(${p.thumb})">${used.has(p.id) ? `<span class="n">${used.get(p.id)}</span>` : ''}<button class="x" data-delphoto="${p.id}" title="Remove this photo">×</button><button class="st${p.star ? ' on' : ''}" data-star="${p.id}" title="${L('Star = ella sheets-alli dodda jaaga', 'Star = big place on its sheet')}">★</button><span class="no">${Act.numOf(p.id)}</span><button class="pk${S.pick.has(p.id) ? ' on' : ''}" data-pick="${p.id}" title="Select for page creation">✓</button></div>`).join('')}</div>`;
@@ -559,7 +576,7 @@ function renderTabInner() {
     if ($('#mkN')) {
       $('#nSheets').oninput = e => { S.nSheets = e.target.value; const n = +e.target.value, a = albumPhotos().length; $('#nHint').textContent = n > 0 && a ? `≈ ${Math.floor(a / Math.min(n, a))}${a % Math.min(n, a) ? '–' + Math.ceil(a / Math.min(n, a)) : ''} photos prati sheet-alli` : ''; };
       $('#nSheets').onkeydown = e => { if (e.key === 'Enter') $('#mkN').click(); };
-      $('#mkN').onclick = () => { const n = +$('#nSheets').value; if (!(n > 0)) { $('#nSheets').focus(); return toast('Sheets sankhye haaki (udaharane 15)'); } S.nSheets = n; localStorage.setItem('lokk-nsheets', n); makeAlbumN(n); };
+      $('#mkN').onclick = () => { const n = +$('#nSheets').value; if (!(n > 0)) { $('#nSheets').focus(); return toast('Sheets sankhye haaki (udaharane 15)'); } S.nSheets = n; localStorage.setItem('lokk-nsheets', n); const b = $('#mkN'); b.disabled = true; (S.smart ? People.look(albumPhotos().map(p => p.id)) : Promise.resolve()).catch(e => console.error(e)).then(() => makeAlbumN(n)).finally(() => { b.disabled = false; }); };
     }
     $('#fNew').onclick = () => { const f = newFolder(); if (S.pick.size) moveToFolder([...S.pick], f); else { renderTab(); toast(`${f} maadide — photos ✓ maadi "→ ${f}" ottiri, athava illi upload maadi`, 5000); } };
     body.querySelectorAll('[data-fview]').forEach(b => b.onclick = () => { S.fview = b.dataset.fview; renderTab(); });
@@ -679,10 +696,10 @@ function addPhotoFree(pid, at) {
 const emptyPlaces = sp => sp.items.filter(i => i.kind === 'photo' && i.photo == null).length;
 function replacePhoto(sp, it, pid) {
   snap(true);
-  const old = it.photo; it.photo = pid; it.px = .5; it.py = .4; it.zoom = 1; if (it.cell) Smart.refit(it); else People.crop(it);
+  const old = it.photo; it.photo = pid; it.px = .5; it.py = .4; it.zoom = 1; if (it.cell && sp.design !== 'pro') Smart.refit(it); else People.crop(it);
   const k = sp.ids.indexOf(old);
   if (k >= 0 && !sp.items.some(i => i !== it && i.photo === old)) sp.ids[k] = pid;
-  syncIds(sp); redrawItem(sp, it); renderTab(); renderProps(); status();
+  syncIds(sp); if (Pro.refit(sp)) { S.sel = null; drawSheet(sp); } else redrawItem(sp, it); renderTab(); renderProps(); status();
 }
 /* after filling an empty place: go on to the next empty one, so photos can be clicked one after another */
 function nextEmpty(sp, it) {
@@ -728,14 +745,14 @@ function swapPhotos(a, b) {
   snap(true);
   const pa = a.it.photo, pb = b.it.photo;
   a.it.photo = pb; b.it.photo = pa;
-  for (const it of [a.it, b.it]) { it.px = .5; it.py = .4; it.zoom = 1; if (it.cell) Smart.refit(it); else if (it.photo != null) People.crop(it); }
+  for (const { it, sp } of [a, b]) { it.px = .5; it.py = .4; it.zoom = 1; if (it.cell && sp.design !== 'pro') Smart.refit(it); else if (it.photo != null) People.crop(it); }
   if (a.sp === b.sp) {
     const i = a.sp.ids.indexOf(pa), j = a.sp.ids.indexOf(pb);
     if (i >= 0 && j >= 0) { a.sp.ids[i] = pb; a.sp.ids[j] = pa; }
   } else {
     a.sp.ids = a.sp.ids.map(x => x === pa ? pb : x); b.sp.ids = b.sp.ids.map(x => x === pb ? pa : x);
   }
-  syncIds(a.sp); syncIds(b.sp);
+  syncIds(a.sp); syncIds(b.sp); Pro.refit(a.sp); if (a.sp !== b.sp) Pro.refit(b.sp);
   S.swap = null; S.cur = b.sp.sid; S.sel = b.it.id;
   renderAll();
   toast('Swap aaythu. Size match aagbeku andre "Frame = photo shape" athava sheet mele "⟳ Fit to photos"', 5000);

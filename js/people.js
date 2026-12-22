@@ -32,6 +32,19 @@ const People = (() => {
     }
     ver++; Project.dirty(); status();
   }
+  /* quick look: only where the faces are and how big (for choosing the big photo), not who they are */
+  async function look(ids) {
+    const todo = ids.filter(id => S.photos[id] && !S.photos[id].removed && !S.photos[id].faces && !S.photos[id].fb); if (!todo.length) return;
+    $('#status').textContent = L('Photos nodta ide…', 'Looking at the photos…'); await ready(); let n = 0;
+    for (const id of todo) {
+      if (++n % 5 === 1) { $('#status').textContent = L(`Photos nodta ide ${n} / ${todo.length}…`, `Looking at the photos ${n} / ${todo.length}…`); await new Promise(r => setTimeout(r)); }
+      const p = S.photos[id];
+      try { const im = await createImageBitmap(p.thumbBlob, { resizeWidth: p.ar > 1 ? 512 : Math.round(512 * p.ar) }), c = Render.canvas(im.width, im.height); c.getContext('2d').drawImage(im, 0, 0); im.close();
+        p.fb = (await faceapi.detectAllFaces(c, new faceapi.SsdMobilenetv1Options({ minConfidence: .4, maxResults: 30 }))).map(d => ({ b: [d.box.x / c.width, d.box.y / c.height, d.box.width / c.width, d.box.height / c.height].map(v => Math.round(v * 1e3) / 1e3) }));
+      } catch (e) { console.error(e); p.fb = []; }
+    }
+    Project.dirty(); status();
+  }
   const active = () => S.peopleOn !== false;
   const any = () => S.people.length > 0 || livePhotos().some(p => p.star);
   /* people of the list that are in this photo, with their face boxes */
@@ -110,5 +123,5 @@ const People = (() => {
     body.querySelectorAll('[data-face]').forEach(x => x.onclick = () => { S.people = S.people.filter(q => q.id !== x.dataset.face); touch(); renderAll(); });
   }
   function init() { $('#filePeople').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) busy(() => fromFiles(f)); }; }
-  return { scan, score, hero, crop, found, any, active, enable, touch, fromPhotos, fromFiles, applySheets, panel, bind, init, get ver() { return ver; } };
+  return { scan, look, score, hero, crop, found, any, active, enable, touch, fromPhotos, fromFiles, applySheets, panel, bind, init, get ver() { return ver; } };
 })();

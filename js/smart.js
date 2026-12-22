@@ -124,12 +124,12 @@ const Smart = (() => {
   function setOn(on) { S.smart = on; localStorage.setItem('lokk-smart', on ? '1' : '0'); }
   function all() {
     if (!S.spreads.length) return toast(L('Modalu photos upload maadi', 'Add photos first'));
-    snap(true); setOn(true); S.spreads.forEach((sp, i) => { if (!sp.ids.length) return; sp.design = 'smart'; sp.v = 0; sp.pages = null; sp.fix = null; sp.look = i; build0All(sp, i); });
-    S.sel = null; renderAll(); toast(L('Ella sheets smart design aaytu. Yaava photo kooda cut aagilla', 'All sheets use the smart design. No photo is cut'), 6000, true);
+    snap(true); setOn(true); S.spreads.forEach((sp, i) => { if (!sp.ids.length) return; sp.design = 'pro'; sp.v = 0; sp.pages = null; sp.fix = null; sp.look = i; build0All(sp, i); });
+    S.sel = null; renderAll(); toast(L('Ella sheets Pro design aaytu', 'All sheets use the Pro design'), 6000, true);
   }
   /* only the places, for the older designs: both pages filled, every place in the shape of its photo */
   function cells(list, W, H, v = 0) { const o = plan(list, W, H, 1, false, null, '', true); return o.length ? o[Math.abs(v) % o.length].c.map(c => ({ x: c.x, y: c.y, w: c.w, h: c.h, id: c.l.id })) : []; }
   const build0All = (sp, i) => window.build ? window.build(sp, i) : 0;
-  return { build, plan, cells, group, refit, setOn, all };
+  return { build, plan, cells, rnd, tree, put, group, refit, setOn, all };
 })();
 DESIGNS.smart = { name: '✨ Smart (photo cut illa)', exact: true, build: Smart.build };

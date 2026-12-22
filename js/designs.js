@@ -21,7 +21,7 @@ const Color = (() => {
   /* accent = the colour used for blocks, light/dark = tints for panels and titles */
   function palette(accent) {
     const [h, s] = hexToHsl(accent);
-    return { accent, light: hslToHex(h, Math.min(s, .45), .9), dark: hslToHex(h, Math.min(s, .5), .27) };
+    return { accent, pale: hslToHex(h, Math.min(s, .2), .87), soft: hslToHex(h, Math.min(s, .24), .6), light: hslToHex(h, Math.min(s, .45), .9), dark: hslToHex(h, Math.min(s, .5), .27) };
   }
   /* Hue histogram of a small image: where the strong colours of a photo are. */
   function histogram(imgData) {
@@ -219,7 +219,7 @@ const DESIGNS = (() => {
 })();
 
 function pickDesign(n, idx) {
-  if (S.smart && n) return 'smart';
+  if (S.smart && n) return 'pro';
   if (n > 18) return 'collage2';   // the older designs hold 18 at most
   const by = n <= 1 ? ['hero', 'fade'] : n <= 3 ? ['hero', 'fade', 'polaroid', 'block']
     : n <= 6 ? ['block', 'clean', 'tight', 'polaroid', 'mosaic', 'hero'] : ['mosaic', 'block', 'tight', 'clean'];

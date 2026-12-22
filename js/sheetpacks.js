@@ -146,7 +146,7 @@ const Sheets = (() => {
   }
   /* design for a sheet made by the tool: from the album sheets (edited to the photo count when needed) */
   function auto(sp, ids, idx, mix) {
-    if (S.smart && !mix && ids.length) { sp.design = 'smart'; sp.v = 0; return; }   // every photo whole, page filled (js/smart.js)
+    if (S.smart && !mix && ids.length) { sp.design = 'pro'; sp.v = 0; return; }   // every photo whole, page filled (js/smart.js)
     const h = heroFor(sp, ids), m = S.useTpl ? (h != null && ids.length > 1 && cands(ids, { hero: h }).find(c => !c.drop)) || cands(ids).find(c => !c.drop) : null;
     if (m) set(sp, m.t, m.adapt); else { sp.design = pickDesign(ids.length, Math.max(0, idx)); sp.v = 0; }
   }
