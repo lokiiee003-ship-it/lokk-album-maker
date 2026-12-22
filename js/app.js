@@ -161,6 +161,16 @@ const Project = (() => {
 })();
 
 /* ---------- photos ---------- */
+const isPic = f => /\.(jpe?g|png|webp)$/i.test(f.name), inOrder = l => [...l].sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true }));
+/* files that were dropped, with everything inside dropped folders */
+async function dropped(dt) {
+  const es = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()), files = [...dt.files]; if (!es.some(e => e && e.isDirectory)) return files;
+  const out = [], walk = async e => {
+    if (e.isFile) { const f = await new Promise((ok, no) => e.file(ok, no)).catch(() => null); if (f && isPic(f)) out.push(f); return; }
+    const r = e.createReader(); for (;;) { const l = await new Promise((ok, no) => r.readEntries(ok, no)).catch(() => []); if (!l.length) break; for (const x of l.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) await walk(x); }
+  };
+  for (const e of es) if (e) await walk(e); return out;
+}
 async function addFiles(list, opts = {}) {
   const files = [...list].filter(f => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
   const added = [], skipped = [], used = new Set(S.spreads.flatMap(sp => sp.ids)); let same = 0, back = 0;
@@ -386,16 +396,18 @@ function photosFor(sp, side, n) {
   return n != null ? ids.slice(0, n) : ids;
 }
 function applyTemplate(sp, t) {
-  const { W, H } = S.size; let k = 0;
+  const { W, H } = S.size; let k = 0, tk = 0;
   const left = freeIds(sp), mine = sp.items.filter(i => i.user);   // text / elements / layouts you added stay
   const hero = heroFor(sp, left), fx = Sheets.fixOf(sp), n = left.length, ed = n && (fx && fx.adapt ? tplSlots(t) !== n : tplSlots(t) < n) ? Sheets.adapt(t, n, hero != null) : null;
   sp.bg = t.bg || '#ffffff';
   sp.items = (ed || t).items.map(ti => {
-    const box = { x: ti.nx * W, y: ti.ny * H, w: ti.nw * W, h: ti.nh * H };
+    if (ti.kind === 'text') return NewSheets.title(ti, W, H, sp, t, tk++);
+    let box = { x: ti.nx * W, y: ti.ny * H, w: ti.nw * W, h: ti.nh * H };
     if (ti.shape === 'circle') { const q = Math.sqrt(box.w * box.h), o = ti.nw * t.aspect / ti.nh; if (Math.abs(o - 1) < .06) { box.x += (box.w - q) / 2; box.y += (box.h - q) / 2; box.w = box.h = q; } }
-    if (ti.kind === 'block') return { id: uid(), kind: 'block', ...box, rot: 0, color: ti.color, shape: ti.shape || 'rect', opacity: ti.opacity ?? 1 };
+    if (ti.kind === 'block') return { id: uid(), kind: 'block', ...box, rot: 0, color: ti.color, shape: ti.shape || 'rect', opacity: ti.opacity ?? 1, ...(ti.bdesign ? { bdesign: true } : {}) };
+    if (ti.kind === 'art' && ti.keep && S.assets.has(ti.asset)) box = NewSheets.whole(box, S.assets.get(ti.asset), ti);
     if (ti.kind === 'art') return { id: uid(), kind: 'art', asset: ti.asset, ...box, rot: 0, opacity: ti.opacity ?? 1, tint: ti.tint || null, flip: false };
-    return photoItem(box, null, { mask: ti.mask, shape: ti.shape || 'rect', opacity: ti.opacity ?? 1, bw: !!ti.bw, slot: k++ });
+    return photoItem(box, null, { mask: ti.mask, shape: ti.shape || 'rect', opacity: ti.opacity ?? 1, bw: !!ti.bw, slot: k++, ...(ti.line ? { border: ti.line * H, shadow: ti.shade * H } : {}) });
   });
   // each photo goes to the slot whose shape fits it best (portrait → tall slot), biggest slots first
   const slots = sp.items.filter(i => i.kind === 'photo').sort((a, b) => b.w * b.h - a.w * a.h);
@@ -409,7 +421,7 @@ function applyTemplate(sp, t) {
     left.forEach((id, j) => { const d = Math.abs(Math.log((sl.w / sl.h) / S.photos[id].ar)); if (d < bd - 1e-9) { bd = d; best = j; } });
     sl.photo = left.splice(best, 1)[0];
   }
-  sp.items.forEach(i => { delete i.slot; if (i.photo != null) People.crop(i); }); sp.items.push(...mine);
+  sp.items.forEach(i => { delete i.slot; if (i.photo != null) People.crop(i); }); sp.items.push(...mine); if (t.isNew) Backdrop.fix(sp);
 }
 const tplSlots = t => t.items.filter(i => i.kind === 'photo').length;
 const tplsFor = n => S.templates.filter(t => tplSlots(t) === n && Sheets.fits(t) && Sheets.good(t));
@@ -560,7 +572,7 @@ function renderTabInner() {
       <label class="usetpl"><input type="checkbox" id="smartOn"${S.smart ? ' checked' : ''}> <b>✨ ${L('Smart design: photo cut aagalla, khaali jaaga illa', 'Smart design: no photo is cut, no empty space')}</b></label>
       <div class="btnrow"><button id="smartAll" title="${L('Eega iro sheets-na kooda smart design maadutte', 'Changes the sheets you have to the smart design')}">✨ ${L('Ee album-na smart maadi', 'Make this album smart')}</button></div>
       <div class="hint" id="nHint">${nN && nAlb ? `≈ ${Math.floor(nAlb / Math.min(nN, nAlb))}${nAlb % Math.min(nN, nAlb) ? '–' + Math.ceil(nAlb / Math.min(nN, nAlb)) : ''} photos prati sheet-alli` : 'Yeshtu sheets beku anta haaki — ella photos aa sheets-alli design aagi baruttave'}</div></div>`;
-    body.innerHTML = fbar + mode + People.panel() + sheetsN + `<div class="btnrow"><button class="primary" id="up">+ Upload photos${F ? ` to ${F}` : ''}</button>
+    body.innerHTML = fbar + mode + People.panel() + sheetsN + `<div class="btnrow"><button class="primary" id="up">+ Upload photos${F ? ` to ${F}` : ''}</button><button id="upDir" title="${L('Folder select maadidre adara ella photos (oLagina folders kooda) ondhe sari barutte', 'Adds every photo in a folder, with the folders inside it')}">📁 ${L('Folder upload', 'Upload folder')}</button>
       ${un ? `<button id="mkUnused">Sheets from unused (${un})</button>` : ''}<button id="remake">↻ Re-make album</button></div>
       <div class="btnrow"><button id="delSheets" class="danger">Delete all sheets</button><button id="clearLib" class="danger">Remove all photos</button></div>
       <div class="btnrow"><label>Photos / sheet <select id="per">${['auto', 1, 2, 3, 4, 5, 6, 7, 8, 9].map(v => `<option${String(v) === String(S.per) ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -569,7 +581,7 @@ function renderTabInner() {
       <p class="hint"><b>✓</b> = page creation-ge photos select maadi. Sheet-alli photo select maadi, illi photo click maadidre <b>replace</b> aagutte. Select illade click maadidre current sheet-ge <b>add</b> aagutte. Drag maadi sheet mele haakabahudu. Yellow = innu use aagilla.</p>
       <div class="thumbs">${live.map(p => `<div class="thumb${used.has(p.id) ? '' : ' unused'}" draggable="true" data-photo="${p.id}" title="${p.name} (${p.w}×${p.h})" style="background-image:url(${p.thumb})">${used.has(p.id) ? `<span class="n">${used.get(p.id)}</span>` : ''}<button class="x" data-delphoto="${p.id}" title="Remove this photo">×</button><button class="st${p.star ? ' on' : ''}" data-star="${p.id}" title="${L('Star = ella sheets-alli dodda jaaga', 'Star = big place on its sheet')}">★</button><span class="no">${Act.numOf(p.id)}</span><button class="pk${S.pick.has(p.id) ? ' on' : ''}" data-pick="${p.id}" title="Select for page creation">✓</button></div>`).join('')}</div>`;
     $('#sort').value = S.sort; People.bind(body);
-    $('#up').onclick = () => $('#filePhotos').click();
+    $('#up').onclick = () => $('#filePhotos').click(); $('#upDir').onclick = () => $('#dirPhotos').click();
     body.querySelectorAll('[data-upmode]').forEach(b => b.onclick = () => { S.upMode = b.dataset.upmode; localStorage.setItem('lokk-upmode', S.upMode); renderTab(); toast(S.upMode === 'manual' ? 'Manual: upload aada photos sheets-ge thanaagi hogalla' : 'Auto: upload aada takshana sheets ready aagutte'); });
     if ($('#doImport')) $('#doImport').onclick = () => openImport([...S.pick]);
     if ($('#smartOn')) { $('#smartOn').onchange = e => { Smart.setOn(e.target.checked); renderTab(); }; $('#smartAll').onclick = () => Smart.all(); }
@@ -628,18 +640,21 @@ function renderTabInner() {
     $('#applyCol').onclick = () => { snap(true); S.spreads.forEach(sp => { sp.accent = S.colorMode === 'fixed' ? S.theme : autoAccent(sp.ids); }); renderAll(); };
     body.querySelectorAll('[data-theme]').forEach(s => s.onclick = () => { S.theme = s.dataset.theme; S.colorMode = 'fixed'; renderTab(); });
     body.querySelectorAll('[data-sheetcol]').forEach(s => s.onclick = () => { const sp = curSp(); snap(true); sp.accent = s.dataset.sheetcol; renderAll(); });
+  } else if (S.tab === 'bg') {
+    body.innerHTML = Backdrop.panel(true); Backdrop.bind(body);
   } else if (S.tab === 'elements') {
     const et = S.elTab === 'bd' ? 'bd' : 'el', seg = `<div class="seg etabs">${[['el', 'Elements'], ['bd', 'Backdrops']].map(([k, l]) => `<button class="${et === k ? 'on' : ''}" data-etab="${k}">${l}</button>`).join('')}</div>`;
     if (et === 'bd') { body.innerHTML = seg + Backdrop.panel(); Backdrop.bind(body); }
     else {
       const all = [...S.assets.values()].filter(a => a.builtin || a.group === 'element' || a.group === 'own' || a.group === 'pack'), ek = S.elKind || '';
-      const kinds = [['', L('Ella', 'All')], ['leaf', L('Ele / hoovu', 'Leaves / flowers')], ['line', L('Line / divider', 'Lines / dividers')], ['icon', 'Icons'], ['mine', L('Nanna uploads', 'My uploads')]];
-      const kindOf = a => a.builtin ? 'icon' : a.group === 'element' ? 'mine' : a.kind || 'leaf', list = all.filter(a => !ek || kindOf(a) === ek);
-      body.innerHTML = `${seg}<div class="btnrow"><button class="primary" id="upEl">+ Add PNG / SVG / PSD</button><button id="psdSheet">+ PSD on this sheet</button></div>
+      const kinds = [['', L('Ella', 'All')], ['leaf', L('Ele / hoovu', 'Leaves / flowers')], ['line', L('Line / divider', 'Lines / dividers')], ['icon', 'Icons'], ['sheet', L('✨ New sheets-alli iro elements', '✨ On the new sheets')], ['panel', L('Colour panels', 'Colour panels')], ['mine', L('Nanna uploads', 'My uploads')]];
+      const kindOf = a => a.builtin ? 'icon' : a.group === 'element' ? 'mine' : a.kind || 'leaf', inKind = (a, k) => !k || (k === 'sheet' ? NewSheets.isUsed(a) : kindOf(a) === k), list = all.filter(a => inKind(a, ek));
+      body.innerHTML = `${seg}<div class="btnrow"><button class="primary" id="upEl">+ Add PNG / SVG / PSD</button><button id="upElDir">📁 ${L('Folder add maadi', 'Add a folder')}</button><button id="psdSheet">+ PSD on this sheet</button></div>
       <p class="hint">${L('Click = current sheet-ge add. Aamele corner eLedu yaava size beku adakke maadi. PSD haakidre adara prati layer ondu element aagutte.', 'Click to add to the sheet, then drag a corner to any size. A PSD adds each layer as an element.')}</p>
-      <div class="chips echips">${kinds.map(([k, l]) => { const n = all.filter(a => !k || kindOf(a) === k).length; return n ? `<button class="fchip${ek === k ? ' on' : ''}" data-ek="${k}">${l} (${n})</button>` : ''; }).join('')}</div>
+      <div class="chips echips">${kinds.map(([k, l]) => { const n = all.filter(a => inKind(a, k)).length; return n ? `<button class="fchip${ek === k ? ' on' : ''}" data-ek="${k}">${l} (${n})</button>` : ''; }).join('')}</div>
       <div class="assets">${list.map(a => `<div class="asset${a.builtin ? '' : ' big'}" draggable="true" data-asset="${a.id}" title="${a.name}" ${a.builtin ? `><img src="${a.url}" alt="">` : `style="background-image:url(&quot;${a.tu || a.url}&quot;)">`}${a.group === 'element' ? `<button class="x" data-delasset="${a.id}">×</button>` : ''}</div>`).join('')}</div>`;
       $('#upEl').onclick = () => $('#fileElem').click();
+      $('#upElDir').onclick = () => $('#dirElem').click();
       $('#psdSheet').onclick = () => $('#filePsdSheet').click();
       body.querySelectorAll('[data-ek]').forEach(b => b.onclick = () => { S.elKind = b.dataset.ek; renderTab(); });
       body.querySelectorAll('[data-asset]').forEach(el => el.onclick = e => { if (e.target.dataset.delasset) return; addArt(el.dataset.asset); });
@@ -1260,7 +1275,7 @@ document.addEventListener('drop', async e => {
   const svg = e.target.closest && e.target.closest('svg[data-sid]');
   const data = e.dataTransfer.getData('text/plain');
   if (e.dataTransfer.files.length && !data) {
-    const ids = await addFiles(e.dataTransfer.files, { noSheets: !!svg });
+    const ids = await addFiles(await dropped(e.dataTransfer), { noSheets: !!svg });
     if (svg && ids.length) dropPhoto(svg, e, ids[0]);
     return;
   }
@@ -1378,8 +1393,12 @@ function initTop() {
     const ids = await addFiles(f, { noSheets: true });
     if (ids.length && it && it.kind === 'photo') replacePhoto(sp, it, ids[0]);
   };
-  $('#fileElem').onchange = async e => {
-    const files = [...e.target.files]; e.target.value = ''; let n = 0;
+  $('#dirPhotos').onchange = async e => {   // a whole folder, in the order of its folders and names
+    const f = inOrder(e.target.files).filter(isPic); e.target.value = ''; if (!f.length) return toast(L('Aa folder-alli JPG / PNG photos illa', 'There are no JPG / PNG photos in that folder'), 5000);
+    await addFiles(f, S.fview ? { folder: S.fview } : {});
+  };
+  $('#dirElem').onchange = $('#fileElem').onchange = async e => {
+    const files = inOrder(e.target.files).filter(f => /\.(png|svg|webp|psd)$/i.test(f.name)); e.target.value = ''; let n = 0; if (!files.length) return toast(L('PNG / SVG / PSD files illa', 'There are no PNG / SVG / PSD files'), 5000);
     for (const f of files) {
       try {
         if (/\.psd$/i.test(f.name)) { toast('PSD layers odta ide…', 60000); n += (await IO.importElements(f)).length; }
@@ -1387,6 +1406,11 @@ function initTop() {
       } catch (err) { console.error(err); toast(`${f.name}: open aaglilla (${err.message})`, 6000); }
     }
     S.tab = 'elements'; renderTab(); if (n) toast(`${n} elements add aaythu`);
+  };
+  $('#dirBack').onchange = $('#fileBack').onchange = async e => {
+    const files = inOrder(e.target.files).filter(isPic); e.target.value = ''; let n = 0; if (!files.length) return toast(L('JPG / PNG files illa', 'There are no JPG / PNG files'), 5000);
+    for (const f of files) { try { await Backdrop.importFile(f); n++; } catch (err) { console.error(err); toast(`${cleanName(f.name)}: open aaglilla`, 6000); } }
+    S.bdKind = 'my'; renderTab(); if (n) toast(L(`${n} backgrounds add aaythu`, `${n} backgrounds added`));
   };
   $('#filePack').onchange = async e => {
     const files = [...e.target.files]; e.target.value = ''; let n = 0;
@@ -1406,7 +1430,7 @@ function initTop() {
 async function init() {
   initTop();
   ORNAMENTS.forEach(o => S.assets.set(o.id, o)); PREMIUM_ART.forEach(o => S.assets.set(o.id, o)); BOXSETS.MASKS.forEach(o => S.assets.set(o.id, o));
-  Frames.load(); Sheets.load(); Backdrop.load();
+  Frames.load(); Sheets.load(); Backdrop.load(); NewSheets.panels();
   if (await DB.open()) {
     for (const a of (await DB.all('assets')) || []) { if (a.pack && S.assets.has(a.id)) continue; a.name = cleanName(a.name); a.url = URL.createObjectURL(a.blob); if (a.small) a.tu = URL.createObjectURL(a.small); S.assets.set(a.id, a); }
     const own = new Set(S.templates.map(t => t.id)); S.templates = [...((await DB.all('templates')) || []).filter(t => !own.has(t.id)).map(t => Object.assign(t, { name: cleanName(t.name) })), ...S.templates];

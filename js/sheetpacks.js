@@ -28,12 +28,13 @@ const Sheets = (() => {
 
   /* ---------- choosing ---------- */
   // plain boxes may stretch to any album size; drawn art only when the shape is close to the PSD's
-  const plain = t => t.items.every(i => i.kind === 'block' || (i.kind === 'photo' && !i.mask));
+  const plain = t => t.isNew || t.items.every(i => i.kind === 'block' || (i.kind === 'photo' && !i.mask));
   const fits = t => { const r = (S.size.W / S.size.H) / (t.aspect || 1); return !t.pack || Math.max(r, 1 / r) <= 1.3 || (plain(t) && Math.max(r, 1 / r) <= 2.3); };
   /* designs the tool may pick by itself: no round photos and no big empty space (the others stay in the Designs tab) */
   const goodM = new WeakMap(), ROUND = /^(circle|arch|capsule|heart|oval)$/;
   function good(t) {
     if (!t.pack) return true; if (goodM.has(t)) return goodM.get(t);
+    if (t.isNew && t.items.some(i => /^p:/.test(i.shape || '') && i.kind === 'photo')) { goodM.set(t, false); return false; }   // brush edges and circles: only when you pick them
     const p = t.items.filter(i => i.kind === 'photo' && (i.opacity ?? 1) >= .6); let c = 0;
     if (!p.some(i => ROUND.test(i.shape || ''))) for (let a = 0; a < 48; a++) for (let b = 0; b < 16; b++) { const x = (a + .5) / 48, y = (b + .5) / 16; if (p.some(i => x > i.nx && x < i.nx + i.nw && y > i.ny && y < i.ny + i.nh)) c++; }
     const ok = c / 768 >= .6; goodM.set(t, ok); return ok;
@@ -164,9 +165,9 @@ const Sheets = (() => {
     const sp = curSp(); return { ids: sp ? freeIds(sp) : [], hero: sp && sp.hero };
   }
   const note = (t, n) => { const k = tplSlots(t); return !n ? `${k} photo` : k > n ? `${k} jaaga · ${k - n} khaali` : k < n ? `${n} photo (edit)` : `${n} photo ✓`; };
-  function lazy(root, sel, html) {   // draw a preview only when it comes into view
+  function lazy(root, sel, html, within = root) {   // draw a preview only when it comes into view
     const w = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { w.unobserve(e.target); e.target.innerHTML = html(e.target); } }), { root, rootMargin: '300px' });
-    root.querySelectorAll(sel).forEach(x => w.observe(x));
+    within.querySelectorAll(sel).forEach(x => w.observe(x));
   }
 
   /* ---------- Designs tab ---------- */
@@ -181,7 +182,7 @@ const Sheets = (() => {
       <div class="fbar"><button class="fchip${open === '*' ? ' on' : ''}" data-spack="*">Ella (${AL.length + Basic.keys().length})</button><button class="fchip${open === 'premium' ? ' on' : ''}" data-spack="premium">★ Premium (${Basic.prem().length})</button><button class="fchip${open === 'basic' ? ' on' : ''}" data-spack="basic">Simple (${Basic.keys().length - Basic.prem().length})</button>${names.map(([id, nm]) => `<button class="fchip${id === open ? ' on' : ''}" data-spack="${id}">${nm} (${AL.filter(t => t.pack === id).length})</button>`).join('')}<button class="fchip" id="addPack" title="Design pack file (.js) add maadi">+ Pack file</button></div>` +
       `<p class="hint">${V.pick ? L('Click = ee photos jothe hosa sheet.', 'Click to make a new sheet with these photos.') : L('Click = ee sheet-ge aa design. Photos ✓ maadidre avu ella designs-allu kaaNutte.', 'Click to use a design on this sheet. Ticked photos are shown in every design.')}${base.length > cur.length ? ` <span class="muted">(${L(`${base.length - cur.length} sheets ee size / photo sankhye-ge sari aagalla`, `${base.length - cur.length} sheets do not suit this size or photo count`)})</span>` : ''}</p>
         ${ns.length ? `<div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-sfil="0">Ella</button>${ns.map(n => `<button class="small${filter === n ? ' on' : ''}" data-sfil="${n}">${n} photo</button>`).join('')}</div>` : ''}
-        <div class="frames shs">${(open === '*' || open === 'basic' || open === 'premium') && !filter ? Basic.cards(V, open === '*' ? null : open) : ''}${cur.filter(t => !filter || tplSlots(t) === filter).map(t => `<button class="frm${sp && sp.design === 'tpl:' + t.id ? ' on' : ''}" data-sheetd="${t.id}">${V.ids.length ? `<span class="ipv" data-pv="${t.id}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span>` : `<img loading="lazy" src="${t.preview}" alt="">`}<span>${t.name} · ${note(t, V.ids.length)}</span></button>`).join('')}</div>
+        <div class="frames shs">${(open === '*' || open === 'basic' || open === 'premium') && !filter ? Basic.cards(V, open === '*' ? null : open) : ''}${cur.filter(t => !filter || tplSlots(t) === filter).map(t => `<button class="frm${t.isNew ? ' wide' : ''}${sp && sp.design === 'tpl:' + t.id ? ' on' : ''}" data-sheetd="${t.id}">${V.ids.length || !t.preview ? `<span class="ipv" data-pv="${t.id}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span>` : `<img loading="lazy" src="${t.preview}" alt="">`}<span>${t.name} · ${note(t, V.ids.length)}</span></button>`).join('')}</div>
         <div class="btnrow"><button data-basic="blank">${L('Khaali sheet', 'Blank sheet')}</button></div>`;
   }
   function bind(body) {

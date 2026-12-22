@@ -161,14 +161,16 @@ const OWN_ELEMENTS = (() => {
 /* Backdrops panel: drawn ones for any shape + your own pictures (this computer only) */
 const Backdrop = (() => {
   const area = a => { const { W, H } = S.size; return a === 'L' ? { x: 0, y: 0, w: W / 2, h: H } : a === 'R' ? { x: W / 2, y: 0, w: W / 2, h: H } : { x: 0, y: 0, w: W, h: H }; };
-  const mine = () => [...S.assets.values()].filter(a => a.group === 'bdpack');
-  function panel() {
-    const ar = S.bdArea || 'F', k = S.bdKind || '', { W, H } = S.size, r = area(ar), ratio = r.w / r.h, own = mine();
-    const kinds = [...BACKDROPS.KINDS.map(([v, kn, en]) => [v, L(kn, en), v ? BACKDROPS.list.filter(b => b.kind === v).length : BACKDROPS.list.length]), ...(own.length ? [['mine', L('Photo backdrops', 'Photo backdrops'), own.length]] : [])];
+  const mine = () => [...S.assets.values()].filter(a => a.group === 'bdpack'), ups = () => [...S.assets.values()].filter(a => a.group === 'mybd');
+  function panel(tab) {   // tab = the Background tab: starts with the backgrounds of the new sheets
+    const ar = S.bdArea || 'F', up = ups(), k = S.bdKind === 'my' && !up.length ? 'sheet' : S.bdKind ?? (tab ? 'sheet' : ''), { W, H } = S.size, r = area(ar), ratio = r.w / r.h, own = mine();
+    const kinds = [['sheet', '✨ New sheets', NewSheets.backs.filter(b => b[ar]).length], ...(up.length ? [['my', L('Nanna backgrounds', 'My backgrounds'), up.length]] : []), ...BACKDROPS.KINDS.map(([v, kn, en]) => [v, L(kn, en), v ? BACKDROPS.list.filter(b => b.kind === v).length : BACKDROPS.list.length]), ...(own.length ? [['mine', L('Photo backdrops', 'Photo backdrops'), own.length]] : [])];
     const sp = curSp(), has = sp && sp.items.some(i => i.bdrop);
-    const cards = k === 'mine' ? own.map(a => `<button class="bdc" data-bdasset="${a.id}" title="${a.name}"><span style="aspect-ratio:${ratio};background-image:url(&quot;${a.tu || a.url}&quot;)"></span></button>`)
+    const cards = k === 'sheet' ? NewSheets.backs.map((b, i) => !b[ar] ? '' : `<button class="bdc" data-bdsheet="${i}" title="${b.name}"><span class="bkp" data-bkp="${i}" style="aspect-ratio:${ratio}"></span><i>${b.name}</i></button>`)
+      : k === 'mine' || k === 'my' ? (k === 'my' ? up : own).map(a => `<button class="bdc" data-bdasset="${a.id}" title="${a.name}"><span style="aspect-ratio:${ratio};background-image:url(&quot;${a.tu || a.url}&quot;)"></span>${k === 'my' ? `<b class="bdel" data-bddel="${a.id}" title="${L('Tegi', 'Remove')}">×</b>` : ''}</button>`)
       : BACKDROPS.list.map((b, i) => [b, i]).filter(([b]) => !k || b.kind === k).map(([b, i]) => `<button class="bdc" data-bd="${i}" title="${b.name}"><img loading="lazy" style="aspect-ratio:${ratio}" src="${BACKDROPS.asset(i, Math.min(ratio, 3)).url}" alt=""><i>${b.name}</i></button>`);
     return `<p class="hint">${L('Click = sheet hinde backdrop. Yaava album size aadru adakke thanaagi fit aagutte, HD-alli print aagutte.', 'Click to put a backdrop behind the sheet. It fits any album size by itself and prints sharp.')}</p>
+      <div class="btnrow"><button class="primary" id="upBack">+ ${L('Nanna background', 'My background')}</button><button id="upBackDir">📁 ${L('Folder add maadi', 'Add a folder')}</button></div>
       <div class="seg">${[['L', 'Left page'], ['R', 'Right page'], ['F', 'Full sheet']].map(([v, n]) => `<button class="small${ar === v ? ' on' : ''}" data-bdarea="${v}">${n}</button>`).join('')}</div>
       <div class="btnrow">${has ? `<button data-bdx="1">✕ ${L('Backdrop tegi', 'Remove backdrop')}</button><button data-bdall="1">${L('Ella sheets-ge ide', 'Same on all sheets')}</button>` : ''}</div>
       ${has ? `<div class="seg">${[[.45, L('Tumba light', 'Very light')], [.7, 'Light'], [1, 'Full']].map(([v, n]) => `<button class="small${(sp.items.find(i => i.bdrop).opacity ?? 1) === v ? ' on' : ''}" data-bdop="${v}">${n}</button>`).join('')}</div>` : ''}
@@ -180,7 +182,8 @@ const Backdrop = (() => {
     snap(true);
     for (const sp of sps || [curSp()]) {
       sp.items = sp.items.filter(i => !(i.bdrop && (a === 'F' || i.bdrop === a)));
-      sp.items.unshift({ id: uid(), kind: 'art', asset: spec.asset || null, ...(spec.bd != null ? { bd: spec.bd } : { cover: true }), ...area(a), rot: 0, opacity: 1, tint: null, flip: false, user: true, fix: true, bdrop: a }); fix(sp);
+      if (spec.sheet != null) sp.items.unshift(...NewSheets.make(spec.sheet, a));
+      else sp.items.unshift({ id: uid(), kind: 'art', asset: spec.asset || null, ...(spec.bd != null ? { bd: spec.bd } : { cover: true }), ...area(a), rot: 0, opacity: 1, tint: null, flip: false, user: true, fix: true, bdrop: a }); fix(sp);
       drawSheet(sp);
     }
     renderTab(); renderProps(); toast(L('Backdrop bantu', 'Backdrop added'), 5000, true);
@@ -189,16 +192,26 @@ const Backdrop = (() => {
     body.querySelectorAll('[data-bdarea]').forEach(b => b.onclick = () => { S.bdArea = b.dataset.bdarea; renderTab(); });
     body.querySelectorAll('[data-bdk]').forEach(b => b.onclick = () => { S.bdKind = b.dataset.bdk; renderTab(); });
     body.querySelectorAll('[data-bd]').forEach(b => b.onclick = () => put({ bd: +b.dataset.bd }));
+    body.querySelectorAll('[data-bdsheet]').forEach(b => b.onclick = () => put({ sheet: +b.dataset.bdsheet }));
+    Sheets.lazy(null, '[data-bkp]', el => NewSheets.card(+el.dataset.bkp, S.bdArea || 'F'), body);
+    body.querySelector('#upBack').onclick = () => $('#fileBack').click(); body.querySelector('#upBackDir').onclick = () => $('#dirBack').click();
+    body.querySelectorAll('[data-bddel]').forEach(b => b.onclick = async e => { e.stopPropagation(); await DB.del('assets', b.dataset.bddel); S.assets.delete(b.dataset.bddel); renderTab(); });
     body.querySelectorAll('[data-bdasset]').forEach(b => b.onclick = () => put({ asset: b.dataset.bdasset }));
     const x = body.querySelector('[data-bdx]'); if (x) x.onclick = () => { const sp = curSp(); snap(true); sp.items = sp.items.filter(i => !i.bdrop); drawSheet(sp); renderTab(); renderProps(); toast(L('Backdrop tegeyithu', 'Backdrop removed'), 5000, true); };
     body.querySelectorAll('[data-bdop]').forEach(b => b.onclick = () => { const sp = curSp(); snap(true); sp.items.forEach(i => { if (i.bdrop) i.opacity = +b.dataset.bdop; }); drawSheet(sp); renderTab(); });
     const al = body.querySelector('[data-bdall]'); if (al) al.onclick = () => { const src = curSp().items.filter(i => i.bdrop); snap(true); S.spreads.forEach(sp => { if (sp === curSp()) return; sp.items = [...src.map(i => ({ ...i, id: uid() })), ...sp.items.filter(i => !i.bdrop)]; drawSheet(sp); }); toast(L('Ella sheets-ge backdrop bantu', 'Backdrop on all sheets'), 5000, true); };
   }
+  /* your own picture as a background: the file itself is kept, so it prints as sharp as it is */
+  async function importFile(f) {
+    const b = await createImageBitmap(f), c = Render.canvas(400, 400 * b.height / b.width), w = b.width, h = b.height; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close();
+    const small = await new Promise(r => c.toBlob(r, 'image/webp', .85)), a = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: cleanName(f.name), group: 'mybd', blob: f, small, w, h };
+    if (DB.ok()) await DB.put('assets', a); S.assets.set(a.id, { ...a, url: URL.createObjectURL(f), tu: URL.createObjectURL(small) });
+  }
   /* after a size change or a new design: backdrops fill their page again and stay at the back */
   function fix(sp) {
     const b = sp.items.filter(i => i.bdrop); if (!b.length) return;
     const has = k => b.some(i => i.bdrop === k || i.bdrop === 'F'), W2 = S.size.W / 2;   // your backdrop takes the place of the design's own
-    sp.items = sp.items.filter(i => !i.bdesign || !(has('F') || (i.x < W2 - .01 ? has('L') : has('R'))) || (i.w > W2 + .01 && !has('F') && !(has('L') && has('R')))); b.forEach(i => Object.assign(i, area(i.bdrop))); sp.items = [...sp.items.filter(i => i.bdesign), ...b.filter(i => i.bdrop === 'F'), ...b.filter(i => i.bdrop !== 'F'), ...sp.items.filter(i => !i.bdrop && !i.bdesign)]; }
+    sp.items = sp.items.filter(i => !i.bdesign || !(has('F') || (i.x < W2 - .01 ? has('L') : has('R'))) || (i.w > W2 + .01 && !has('F') && !(has('L') && has('R')))); b.forEach(i => Object.assign(i, i.sub ? NewSheets.place(i, area(i.bdrop)) : area(i.bdrop))); sp.items = [...sp.items.filter(i => i.bdesign), ...b.filter(i => i.bdrop === 'F'), ...b.filter(i => i.bdrop !== 'F'), ...sp.items.filter(i => !i.bdrop && !i.bdesign)]; }
   /* your own pictures (private pack, this computer only) */
   function load() {
     const P = window.ELEMENT_PACK || window.USER_PACK; OWN_ELEMENTS.forEach(e => S.assets.set(e.id, { ...e, group: 'own' })); if (!P) return;
@@ -207,5 +220,5 @@ const Backdrop = (() => {
     (P.elements || []).forEach(e => S.assets.set(e.id, { id: e.id, name: e.name, kind: e.kind, group: 'pack', w: e.w, h: e.h, url: url(e) }));
     (P.backdrops || []).forEach(e => S.assets.set(e.id, { id: e.id, name: e.name, group: 'bdpack', w: e.w, h: e.h, url: url(e), tu: e.t }));
   }
-  return { panel, bind, put, fix, load, area };
+  return { panel, bind, put, fix, load, area, importFile };
 })();
