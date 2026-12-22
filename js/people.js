@@ -76,6 +76,7 @@ const People = (() => {
   function applySheets() {
     let n = 0; snap(true);
     for (const sp of S.spreads) {
+      if (sp.design === 'smart') { build(sp); n++; continue; }
       const ps = sp.items.filter(i => i.kind === 'photo' && i.photo != null), h = hero(ps.map(i => i.photo)); if (h == null || sp.hero != null || ps.length < 2) { if (h != null && ps.length === 1) { crop(ps[0]); } continue; }
       const { W, H } = S.size, norm = sp.items.map(i => ({ kind: i.kind, opacity: i.opacity, nx: i.x / W, ny: i.y / H, nw: i.w / W, nh: i.h / H })), hp = Sheets.heroPlace(norm), big = hp && sp.items[norm.indexOf(hp.i)], next = Math.max(...ps.filter(i => i !== big).map(i => i.w * i.h));
       if (big && big.w * big.h > next * 1.35 && big.photo != null) {

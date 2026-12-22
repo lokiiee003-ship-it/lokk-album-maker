@@ -77,6 +77,7 @@ const outlineArt = it => {
   const ORDER = ['arch', 'tall', 'circle', 'oval', 'window', 'capsule', 'heart'];
   const NAME = { arch: 'Arch', tall: 'Classic', circle: 'Round', full: 'Full Page', oval: 'Oval', window: 'Soft', capsule: 'Capsule', heart: 'Heart' };
 
+  window.PM2_LOOKS = LOOKS; window.PM2_INK = ink;   // used by the smart design too
   LOOKS.forEach(([look, bd, tone, corner, line, wi], li) => [0].forEach(j => {   // one sheet per background
     const st = ORDER[li % ORDER.length] === 'heart' && wi < 11 && ![2, 10, 13].includes(wi) ? 'oval' : ORDER[li % ORDER.length];
     const key = 'pm2_' + (look + ' ' + NAME[st]).toLowerCase().replace(/\W+/g, '');

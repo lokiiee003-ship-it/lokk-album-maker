@@ -137,7 +137,8 @@ const Sheets = (() => {
     return out;
   }
   /* design for a sheet made by the tool: from the album sheets (edited to the photo count when needed) */
-  function auto(sp, ids, idx) {
+  function auto(sp, ids, idx, mix) {
+    if (S.smart && !mix && ids.length) { sp.design = 'smart'; sp.v = 0; return; }   // every photo whole, page filled (js/smart.js)
     const h = heroFor(sp, ids), m = S.useTpl ? (h != null && ids.length > 1 && cands(ids, { hero: h }).find(c => !c.drop)) || cands(ids).find(c => !c.drop) : null;
     if (m) set(sp, m.t, m.adapt); else { sp.design = pickDesign(ids.length, Math.max(0, idx)); sp.v = 0; }
   }
@@ -168,7 +169,7 @@ const Sheets = (() => {
     if (filter && !ns.includes(filter)) filter = 0;
     const sp = curSp();
     const head = V.pick ? `<div class="picked"><b>✓ ${V.ids.length} photos</b> — keLage ella sheets-allu ive photos ide. Bekaada sheet click maadi.<div class="istrip">${V.ids.map(id => `<img src="${S.photos[id].thumb}" alt="">`).join('')}</div></div>` : '';
-    return head + `<h3>Basic designs</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
+    return head + `<h3>Basic designs</h3><label class="usetpl"><input type="checkbox" id="useTpl2"${S.useTpl && !S.smart ? ' checked' : ''}> <b>Photos upload maadidaga ee sheets-inda auto album maadu</b></label>
       <div class="fbar"><button class="fchip${open === '*' ? ' on' : ''}" data-spack="*">Ella (${AL.length + Basic.keys().length})</button><button class="fchip${open === 'premium' ? ' on' : ''}" data-spack="premium">★ Premium (${Basic.prem().length})</button><button class="fchip${open === 'basic' ? ' on' : ''}" data-spack="basic">Simple (${Basic.keys().length - Basic.prem().length})</button>${names.map(([id, nm]) => `<button class="fchip${id === open ? ' on' : ''}" data-spack="${id}">${nm} (${AL.filter(t => t.pack === id).length})</button>`).join('')}<button class="fchip" id="addPack" title="Design pack file (.js) add maadi">+ Pack file</button></div>` +
       `<p class="hint">${V.pick ? L('Click = ee photos jothe hosa sheet.', 'Click to make a new sheet with these photos.') : L('Click = ee sheet-ge aa design. Photos ✓ maadidre avu ella designs-allu kaaNutte.', 'Click to use a design on this sheet. Ticked photos are shown in every design.')}${base.length > cur.length ? ` <span class="muted">(${L(`${base.length - cur.length} sheets ee size / photo sankhye-ge sari aagalla`, `${base.length - cur.length} sheets do not suit this size or photo count`)})</span>` : ''}</p>
         ${ns.length ? `<div class="seg ffil"><button class="small${filter ? '' : ' on'}" data-sfil="0">Ella</button>${ns.map(n => `<button class="small${filter === n ? ' on' : ''}" data-sfil="${n}">${n} photo</button>`).join('')}</div>` : ''}
@@ -185,7 +186,7 @@ const Sheets = (() => {
     body.querySelector('#useTpl2').onchange = e => setAuto(e.target.checked);
     body.querySelector('#addPack').onclick = () => $('#filePack').click();
   }
-  function setAuto(on) { S.useTpl = on; localStorage.setItem('lokk-usetpl', on ? '1' : '0'); }
+  function setAuto(on) { if (on) Smart.setOn(false); S.useTpl = on; localStorage.setItem('lokk-usetpl', on ? '1' : '0'); }
   function apply(id) {
     const t = S.templates.find(x => x.id === id), n = tplSlots(t); let sp = curSp(); const V = shown(), picked = V.pick ? V.ids : [];
     snap(true);
