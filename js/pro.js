@@ -156,3 +156,12 @@ const Pro = (() => {
   return { build, plan, page, split, group, advice, shot, story, refit, worth, per };
 })();
 DESIGNS.pro = { name: '★ Pro album (full page)', exact: true, build: Pro.build };
+
+/* The design list shows each arrangement of boxes once. Designs that only had another background or colour are taken out
+   of the lists; their code stays, so albums already made with them open, rebuild and export as before.
+   (Every background is still in Elements → Backdrops.) */
+(() => {
+  const PREMIUM = new Set('pm2_sagemistarch pm2_warmglowarch pm_ivorysilk pm_marblecentre pm_wineroses pm_blushgallery pm_babycapsules pm_templegold pm_marigoldhaldi pm_lilacdream pm_gardensage'.split(' '));
+  for (const k in DESIGNS) if (DESIGNS[k].premium && !PREMIUM.has(k)) DESIGNS[k].hidden = true;
+  'quad babysoft festival corporate scrapbook vintage pastel monogrid portrait poster classic duo elegant annivers landscape vibrant royal night block mosaic clean gridclean collage2 idsheet travel mehendi rounded'.split(' ').forEach(k => { DESIGNS[k].hidden = true; });
+})();

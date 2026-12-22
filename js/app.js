@@ -451,7 +451,7 @@ const build0 = build; build = function (sp, i) { const r = build0(sp, i); Backdr
 function sheetEl(sp, i) {
   const sec = document.createElement('section');
   sec.className = 'sheet' + (sp.sid === S.cur ? ' cur' : ''); sec.dataset.sid = sp.sid;
-  const opts = Object.entries(DESIGNS).map(([k, d]) => `<option value="${k}"${sp.design === k ? ' selected' : ''}>${d.name}</option>`).join('') +
+  const opts = Object.entries(DESIGNS).filter(([k, d]) => !d.hidden || sp.design === k).map(([k, d]) => `<option value="${k}"${sp.design === k ? ' selected' : ''}>${d.name}</option>`).join('') +
     S.templates.filter(t => sp.design === 'tpl:' + t.id || !t.pack || (tplSlots(t) === sp.ids.length && Sheets.fits(t))).map(t => `<option value="tpl:${t.id}"${sp.design === 'tpl:' + t.id ? ' selected' : ''}>${t.pack ? '' : 'PSD: '}${t.name}</option>`).join('') +
     (sp.design === 'pages' ? '<option value="pages" selected>Left / Right pages</option>' : '');
   sec.innerHTML = `<div class="bar"><b>Sheet ${i + 1}</b>${sp.folder ? `<span class="ftag">${sp.folder}</span>` : ''}<span class="muted">${sp.ids.length} photos</span>

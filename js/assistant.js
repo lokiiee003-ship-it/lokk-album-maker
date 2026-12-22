@@ -66,7 +66,7 @@ const Assist = (() => {
     const bx = one(/(\d) (?:\S+ )?box(?:es)?\b/);
     if (bx > 1 && !del) return { do: 'box_set', count: bx, side: has(/full sheet|whole|eradu side/) ? 'full' : side, style: [has(/chikk|sanna|small/) && 'small', has(/vertical|virtical|uddha|\btall/) && 'tall', has(/width|wedth|agala|\bwide/) && 'wide', has(/\bline\b|\brow\b/) && 'row', has(/column|kelage/) && 'column', has(/dod+|\bbig/) && 'big'].filter(Boolean).join(' ') || undefined, stroke: has(/stro?c?k|border|outline/) ? (has(/(?:without|no) (?:stro?c?k|border|outline)|(?:stro?c?ke?|border|outline) (?:illa|illade|beda)/) ? '' : colour || '#111111') : undefined, space: has(/space|gap/) ? !has(/(?:without|no) (?:space|gap)|(?:space|gap) (?:illa|illade|beda)/) : undefined, sheet };
     if (has(/premium|rich design|grand design/) && has(/design|desing|sheet|madu|maadu|beku|haku/) && !/\d/.test(t)) return { do: 'design', which: 'premium', sheet };
-    const dn = has(/designs?|desings?|layouts?|theme|style/) && Object.values(DESIGNS).filter(d => t.includes(` ${d.name.toLowerCase()} `)).sort((a, b) => b.name.length - a.name.length)[0];
+    const dn = has(/designs?|desings?|layouts?|theme|style/) && Object.values(DESIGNS).filter(d => !d.hidden && t.includes(` ${d.name.toLowerCase()} `)).sort((a, b) => b.name.length - a.name.length)[0];
     if (dn) return { do: 'design', name: dn.name, sheet };
     const q = raw.match(/["“'‘](.+?)["”'’]/), tw = has(/\btext\b|\btitle\b|baravu|baraha|\bhesaru\b|\bname\b|ಹೆಸರು|ಬರಹ|\bbari\b|\bwrite\b/);
     if (tw && del) return { do: 'remove_text', all: has(/ella|yalla|all/) || !selItem(), sheet };
