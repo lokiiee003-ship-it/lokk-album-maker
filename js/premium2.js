@@ -1,6 +1,5 @@
-/* Premium sheets, set two (70): soft light backdrops, leaf and flower elements, a "creation" page with one hero photo
-   and a title, and the other page with four 4 x 6 inch photo boxes (no borders, small gaps).
-   Layout ▶ changes how the four boxes sit and which side they are on. Everything stays editable. */
+/* Premium sheets, set two (70): soft light backdrops, leaf and flower elements, one page with four boxes in the
+   4 x 6 shape, the other filled with the rest of the photos (no borders, small gaps). Everything stays editable. */
 /* a thin line in the shape of a photo, any size (used around hero photos) */
 const outlineArt = it => {
   const k = it.w / it.h, key = it.ol.shape + '|' + it.ol.c + '|' + k.toFixed(2); outlineArt.c = outlineArt.c || new Map(); if (outlineArt.c.has(key)) return outlineArt.c.get(key);
@@ -11,39 +10,17 @@ const outlineArt = it => {
 (() => {
   const R = (x, y, w, h) => ({ x, y, w, h }), grow = (b, d) => R(b.x - d, b.y - d, b.w + 2 * d, b.h + 2 * d);
   const deco = o => ({ id: uid(), kind: 'art', rot: 0, opacity: 1, tint: null, flip: false, fix: true, ...o });
-  const block = (c, color, o = {}) => ({ id: uid(), kind: 'block', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, color, shape: 'rect', opacity: 1, fix: true, ...o });
-  const photo = (c, id, o = {}) => ({ id: uid(), kind: 'photo', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, photo: id ?? null, px: .5, py: .4, zoom: 1, shape: c.shape || 'rect', border: 0, borderColor: '#ffffff', shadow: 0, bw: false, fade: 0, blur: 0, opacity: 1, ...o });
-  /* the photo that suits a place best (or an empty place when none are left) */
-  const take = (l, c) => { if (!l.length) return null; let b = 0, d = 1e9; l.forEach((p, j) => { const e = Math.abs(Math.log(c.w / c.h / p.ar)) + j * .01; if (e < d) { d = e; b = j; } }); return l.splice(b, 1)[0].id; };
-  const grid = (n, b, g) => { const c = Math.ceil(Math.sqrt(n * b.w / b.h)), r = Math.ceil(n / c), w = (b.w - g * (c - 1)) / c, h = (b.h - g * (r - 1)) / r; return Array.from({ length: n }, (_, i) => R(b.x + (i % c) * (w + g), b.y + Math.floor(i / c) * (h + g), w, h)); };
+  const photo = (c, id) => ({ id: uid(), kind: 'photo', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, photo: id, px: .5, py: .5, zoom: 1, shape: 'rect', border: 0, borderColor: '#ffffff', shadow: 0, bw: false, fade: 0, blur: 0, opacity: 1 });
 
-  /* ---------- the page with four 4 x 6 boxes (inches; smaller only when the page is too small) ---------- */
-  const FOUR = ['grid', 'row'];   // 2 x 2 like the reference first; Layout ▶ gives four upright in a line
-  function four(kind, p, H) {
-    const g = .2, sz = { grid: [6, 4, 2, 2], row: [4, 6, 4, 1], stagger: [4, 6, 4, 1], tower: [4, 6, 2, 2] }[kind], [bw, bh, c, r] = sz;
-    const needW = c * bw + (c - 1) * g, needH = r * bh + (r - 1) * g + (kind === 'stagger' ? 1.2 : 0), k = Math.min(1, p.w * .9 / needW, H * .84 / needH);
-    const w = bw * k, h = bh * k, gg = g * k, x0 = p.x + (p.w - (c * w + (c - 1) * gg)) / 2, y0 = (H - needH * k) / 2 + (kind === 'row' ? -H * .04 : 0);
-    return Array.from({ length: 4 }, (_, i) => R(x0 + (i % c) * (w + gg), y0 + Math.floor(i / c) * (h + gg) + (kind === 'stagger' && i % 2 ? 1.2 * k : 0), w, h));
+  /* ---------- the page with four boxes in the 4 x 6 shape, as big as the page allows ---------- */
+  function four(p, H) {
+    const g = .2, k = Math.min(p.w * .93 / (12 + g), H * .91 / (8 + g)), w = 6 * k, h = 4 * k, gg = g * k, x0 = p.x + (p.w - 2 * w - gg) / 2, y0 = (H - 2 * h - gg) / 2;
+    return [0, 1, 2, 3].map(i => R(x0 + (i % 2) * (w + gg), y0 + (i >> 1) * (h + gg), w, h));
   }
-
-  /* ---------- the creation page: one hero photo in a shape, a title, a line ---------- */
-  const STYLES = {
-    arch:    (p, H) => { const w = Math.min(p.w * .56, H * .6), h = Math.min(H * .72, w * 1.42); return { hero: { ...R(p.x + (p.w - w) / 2, H * .07, w, h), shape: 'arch' }, title: [p.x + p.w / 2, H * .07 + h + H * .035], halo: 1 }; },
-    circle:  (p, H) => { const d = Math.min(p.w * .62, H * .64); return { hero: { ...R(p.x + (p.w - d) / 2, H * .07, d, d), shape: 'circle' }, title: [p.x + p.w / 2, H * .07 + d + H * .04], halo: 1 }; },
-    oval:    (p, H) => { const w = Math.min(p.w * .5, H * .5), h = Math.min(H * .72, w * 1.42); return { hero: { ...R(p.x + (p.w - w) / 2, H * .07, w, h), shape: 'circle' }, title: [p.x + p.w / 2, H * .07 + h + H * .035], halo: 1 }; },
-    window:  (p, H) => { const w = Math.min(p.w * .54, H * .58), h = Math.min(H * .72, w * 1.4); return { hero: { ...R(p.x + (p.w - w) / 2, H * .07, w, h), shape: 'round' }, title: [p.x + p.w / 2, H * .07 + h + H * .035] }; },
-    capsule: (p, H) => { const w = Math.min(p.w * .4, H * .42), h = H * .72; return { hero: { ...R(p.x + (p.w - w) / 2, H * .07, w, h), shape: 'capsule' }, title: [p.x + p.w / 2, H * .07 + h + H * .035], halo: 1 }; },
-    tall:    (p, H) => { const w = Math.min(p.w * .46, H * .58), h = H * .8, x = p.x + p.w * .07; return { hero: R(x, H * .1, w, h), title: [(x + w + p.x + p.w) / 2, H * .38], side: 1 }; },
-    full:    (p, H) => ({ hero: R(p.x, 0, p.w, H), title: [p.x + p.w / 2, H * .8], band: R(p.x + p.w * .12, H * .74, p.w * .76, H * .19) }),
-    heart:   (p, H) => { const d = Math.min(p.w * .6, H * .62); return { hero: { ...R(p.x + (p.w - d) / 2, H * .08, d, d * .92), shape: 'heart' }, title: [p.x + p.w / 2, H * .08 + d * .92 + H * .045] }; },
-  };
 
   /* ---------- looks: backdrop, ink, elements, words (light colours only) ---------- */
   const ink = { green: '#4c5b41', beige: '#6b4e1e', pink: '#8c4a4a', blue: '#3d6582', gold: '#7a5a10', peach: '#8a4a2a', lilac: '#5d4688', grey: '#55524d' };
-  const W_ = [['Forever', 'Our wedding story'], ['Together', 'In the garden'], ['With Love', 'Two hearts, one story'], ['Just Us', 'Moments we keep'], ['Happily Ever After', 'Our wedding'],
-    ['Our Story', 'Love, laughter and forever'], ['Sweet Memories', 'Our little moments'], ['Pre Wedding', 'Before forever'], ['Engaged', 'She said yes'], ['Blessed', 'A new beginning'],
-    ['Love Story', 'Chapter one'], ['Little Star', 'Happy birthday'], ['Baby Love', 'Our little one'], ['Happy Birthday', 'Make a wish'], ['Dreamy Days', 'Our little moments']];
-  // [name, backdrop (number = drawn backdrop, 'pb_NN' = photo backdrop), colour, corner elements, line under the title, words]
+  // [name, backdrop (number = drawn backdrop, 'pb_NN' = photo backdrop), colour, corner elements, line under the title, number (kept: it is part of the saved design names)]
   const LOOKS = [
     ['Sage Mist', 'pb_37', 'green', ['pk_el55a', 'pk_el55b'], 'pk_el41', 1], ['Ivory Garden', 'pb_00', 'green', [], 'pk_el29', 0], ['Palm Light', 'pb_43', 'beige', ['pk_el50'], 'pk_el23', 3],
     ['Golden Leaf', 'pb_44', 'beige', ['pk_el19', 'pk_el05'], 'pk_el24', 4], ['Window Shadow', 'pb_16', 'beige', ['pk_el35'], 'pk_el29', 5], ['Soft Stone', 'pb_11', 'beige', ['pk_el27'], 'pk_el29', 0],
@@ -74,49 +51,27 @@ const outlineArt = it => {
       LOOKS.push([`${NAMES[b.kind]} ${['Dream', 'Bloom', 'Grace', 'Muse', 'Charm', 'Glow', 'Story', 'Petal', 'Whisper', 'Breeze', 'Pearl', 'Velvet', 'Silk', 'Dawn', 'Mist'][(cnt[b.kind] - 1) % 15]}`, i, tone, b.kind === 'leaf' ? [] : CORN[fam][n % CORN[fam].length], LINES[n % LINES.length], n % 15]);
     });
   }
-  const ORDER = ['arch', 'tall', 'circle', 'oval', 'window', 'capsule', 'heart'];
-  const NAME = { arch: 'Arch', tall: 'Classic', circle: 'Round', full: 'Full Page', oval: 'Oval', window: 'Soft', capsule: 'Capsule', heart: 'Heart' };
+  /* the saved names of these designs end in the old hero shape; albums already made keep working */
+  const OLD = ['arch', 'classic', 'round', 'oval', 'soft', 'capsule', 'heart'];
 
-  window.PM2_LOOKS = LOOKS; window.PM2_INK = ink;   // used by the smart design too
-  LOOKS.forEach(([look, bd, tone, corner, line, wi], li) => [0].forEach(j => {   // one sheet per background
-    const st = ORDER[li % ORDER.length] === 'heart' && wi < 11 && ![2, 10, 13].includes(wi) ? 'oval' : ORDER[li % ORDER.length];
-    const key = 'pm2_' + (look + ' ' + NAME[st]).toLowerCase().replace(/\W+/g, '');
-    DESIGNS[key] = { name: `${look} ${NAME[st]}`, basic: 5, premium: true, build({ list, W, H, v }) {
-      const q = Math.abs(v), flip = q % 2 === 1, l = [...list], c = ink[tone] || tone;
-      const half = W / 2, cre = R(flip ? half : 0, 0, half, H), box = R(flip ? 0 : half, 0, half, H);
-      const under = [], items = [], top = [];
-      /* backdrop: drawn ones fit the whole sheet; photo backdrops cover each page (the right page mirrored) */
-      if (typeof bd === 'number') under.push(deco({ asset: null, bd, bdesign: true, ...R(0, 0, W, H) }));
-      else under.push(deco({ asset: bd, cover: true, bdesign: true, ...R(0, 0, half, H) }), deco({ asset: bd, cover: true, bdesign: true, flip: true, ...R(half, 0, half, H) }));
-      /* four 4 x 6 boxes */
-      const fk = FOUR[(q >> 1) % FOUR.length], cells = four(fk, box, H);
-      const ids = cells.map(cl => take(l, cl));
-      /* creation page */
-      const s = STYLES[st](cre, H); let hero = s.hero; const heroId = take(l, hero);
-      const extra = l.splice(0);
-      if (extra.length) {   // more photos than places: they go beside the hero, the hero gets narrower
-        const k = Math.min(1, cre.w * .5 / hero.w); hero = { ...hero, x: cre.x + cre.w * .06, w: hero.w * k, h: st === 'full' ? H : hero.h };
-        if (st === 'full') hero = { ...hero, w: cre.w * .55, x: cre.x };
-        grid(extra.length, R(hero.x + hero.w + H * .03, H * .1, cre.x + cre.w - hero.x - hero.w - H * .08, H * .6), H * .02).forEach((g, i) => items.push(photo(g, extra[i].id, { shadow: H * .004 })));
-        s.title = [cre.x + cre.w * .72, H * .78]; delete s.band;
-      }
-      if (s.halo) under.push(deco({ asset: null, ol: { shape: hero.shape, c }, ...grow(hero, H * .02), opacity: .7 }));   // a thin line around the hero
-      items.push(photo(hero, heroId, { shadow: st === 'full' ? 0 : H * .006 }));
-      cells.forEach((cl, i) => items.push(photo(cl, ids[i], { shadow: H * .004 })));
-      /* elements in the corners (under the photos) */
-      const el = (id, x, y, sz, right, low) => { const a = S.assets.get(id); if (!a) return; const k = sz / Math.max(a.w, a.h), w = a.w * k, h = a.h * k; under.push(deco({ asset: id, x: right ? x - w : x, y: low ? y - h : y, w, h, flip: right })); };
-      const big = H * .36;
-      el(corner[0], flip ? W : 0, 0, big, flip, false);
-      el(corner[1] || corner[0], flip ? 0 : W, H, big * .85, !flip, true);
-      el(corner[0], flip ? half : half, H, big * .5, flip ? false : true, true);
-      /* title */
-      if (s.band) top.push(block(s.band, '#ffffff', { opacity: .78 }));
-      const [cx, ty] = s.title, room = (s.side ? (cre.x + cre.w - cx) * 1.7 : cre.w * .8), ws = W_[wi % W_.length];
-      const one = makeText('script', cx, ty, H, ws[0]); Object.assign(one, { color: c, size: H * .075 }); fitText(one); if (one.w > room) { one.size *= room / one.w; fitText(one); } one.x = cx - one.w / 2;
-      const two = makeText('modern', cx, ty + one.h * .95, H, ws[1]); Object.assign(two, { color: c, size: H * .016, weight: 400, spacing: .25, upper: true }); fitText(two); if (two.w > room) { two.size *= room / two.w; fitText(two); } two.x = cx - two.w / 2;
-      top.push(one, two);
-      const la = S.assets.get(line); if (la) { const w = Math.min(room * .7, H * .34), h = w * la.h / la.w; top.push(deco({ asset: line, x: cx - w / 2, y: two.y + two.h + H * .012, w, h: Math.min(h, H * .06) })); }
-      return { bg: '#ffffff', items: [...under, ...items, ...top] };
+  window.PM2_LOOKS = LOOKS;  window.PM2_INK = ink;   // used by the smart design too
+  /* One page with four 4 x 6 shaped photos, the other page filled with the rest (js/smart.js): no shaped hero photo, no
+     empty page, no photo cut. With fewer than four wide photos, the whole sheet is filled.
+     Layout ▶: 4 x 6 on the right, on the left, then the whole sheet filled; then the next arrangements. */
+  const EMPTY = [1.5, 1.5, 1.5, 1.5, .667, 1.5, 1.5, 1.5];
+  LOOKS.forEach(([look, , , , , wi], li) => {
+    const st = OLD[li % 7] === 'heart' && wi < 11 && ![2, 10, 13].includes(wi) ? 'oval' : OLD[li % 7], key = 'pm2_' + (look + st).toLowerCase().replace(/\W+/g, '');
+    DESIGNS[key] = { name: look, basic: 8, premium: true, exact: true, build({ list, W, H, v = 0, hero = null, sp = null }) {
+      const q = Math.abs(v), n = q % 3, vv = Math.floor(q / 3), l = list.map((p, i) => ({ id: i, ar: p.id == null ? EMPTY[i % 8] : p.ar })), h = hero == null ? -1 : list.findIndex(p => p.id === hero);
+      const mine = sp && sp.items.some(i => i.user && i.kind === 'photo'), free = l.filter(p => p.id !== h), wide = free.filter(p => p.ar >= 1.2), cs = four(R(n === 1 ? 0 : W / 2, 0, W / 2, H), H), full = cs[0].w * cs[0].h * 4 / (W / 2 * H) >= .6;
+      const kind = n < 2 && !mine && h < 0 && (l.length === 5 || l.length > 6) && wide.length > 3 && full;
+      const four4 = kind ? wide.slice(0, 4) : [], left = n === 1, rest = l.filter(p => !four4.includes(p));
+      const out = Smart.build({ list: rest, W, H, v: vv, hero: h < 0 ? null : h, sp, skin: li, only: kind ? (left ? 'R' : 'L') : '' });
+      if (kind) cs.forEach((c, i) => {   // the frame takes the photo's own shape inside its 4 x 6 place
+        const ar = four4[i].ar, w = Math.min(c.w, c.h * ar), hh = w / ar, f = photo(R(c.x + (c.w - w) / 2, c.y + (c.h - hh) / 2, w, hh), four4[i].id); f.shadow = H * .003; f.cell = { ...c }; out.items.push(f);
+      });
+      out.items.forEach(i => { if (i.kind === 'photo') i.photo = list[i.photo].id; });
+      return out;
     } };
-  }));
+  });
 })();

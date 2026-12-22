@@ -21,7 +21,7 @@ NUMBERS: "place" = photo position on a sheet, counted from the left. "photo"/"ph
 ACTIONS (give only the fields you need):
 {"do":"choices","count":7,"designs":5,"highlight":2,"side":"left"} make a NEW sheet with that many photos: shows several designs to pick from. With "sheet":n or "sheet":"current" it shows other designs for that existing sheet. "photos":[3,4,9] or "selected" to name photos.
 {"do":"album","sheets":10} or {"do":"album","per_sheet":6}: put photos into a whole album. Options: "count", "shuffle":true (only if asked to mix the order), "photos":"all|selected|unused|people", "keep":true keeps existing sheets.
-{"do":"design","sheet":3,"which":"next|prev|random|premium|4x6"} (4x6 = premium sheet: one page with four 4x6 inch photo boxes, the other a creation page) or "name":"Sheet 12" or a basic design name (${Object.values(DESIGNS).filter(d => d.basic || d.premium).map(d => d.name).join(', ')}): change the design of a sheet at once.
+{"do":"design","sheet":3,"which":"next|prev|random|premium|4x6"} (4x6 = premium sheet: one page with four 4x6 inch photo boxes, the other filled with the rest, no photo cut) or "name":"Sheet 12" or a basic design name (${Object.values(DESIGNS).filter(d => d.basic || d.premium).map(d => d.name).join(', ')}): change the design of a sheet at once.
 {"do":"highlight","place":2,"side":"left"} make one photo big.
 {"do":"people","op":"apply|add|on|off"} highlight chosen people on all sheets; "add" learns the faces in the selected photos.
 {"do":"star","photos":[5]} always give these photos the big place.

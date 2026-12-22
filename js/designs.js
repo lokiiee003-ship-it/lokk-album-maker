@@ -113,7 +113,7 @@ const DESIGNS = (() => {
 
   const D = {};
   D.block = { name: 'Colour blocks', build({ list, W, H, v, idx }) {
-    const pw = W / 2, items = [];
+    const pw = W / 2, items = [B(0, 0, W, H, '@light')];
     if (idx % 2 === 0) {
       items.push(B(pw * .25, 0, pw * .45, H * .11, '@accent'), B(pw * .25, H * .89, pw * .45, H * .11, '@accent'),
         B(pw * 1.5, 0, pw * .5, H * .11, '@accent'), B(W - pw * .07, 0, pw * .07, H, '@accent'));
@@ -121,14 +121,12 @@ const DESIGNS = (() => {
       items.push(B(0, H * .55, pw * .5, H * .45, '@light'), B(pw * .62, 0, pw * .38, H * .3, '@accent'),
         B(pw * 1.08, H * .72, pw * .42, H * .28, '@accent'), B(W - pw * .42, 0, pw * .42, H * .4, '@light'));
     }
-    const L = { x: pw * .09, y: H * .07, w: pw * .82, h: H * .86 }, R = { x: pw * 1.06, y: H * .07, w: pw * .8, h: H * .86 };
-    Engine.split(list, L, R, { x: L.x, y: L.y, w: W - pw * .2, h: L.h }, H * .012, v).forEach(c => items.push(P(c)));
+    Smart.cells(list, W, H, v).forEach(c => items.push(P(c)));
     return { bg: '#ffffff', items };
   } };
 
   D.clean = { name: 'Clean grid', build({ list, W, H, v }) {
-    const p = pages(W, H, H * .03);
-    return { bg: '#ffffff', items: Engine.split(list, p.L, p.R, p.F, H * .0125, v).map(c => P(c)) };
+    return { bg: '#ffffff', items: [B(0, 0, W, H, '@light'), ...Smart.cells(list, W, H, v).map(c => P(c))] };
   } };
 
   D.tight = { name: 'Full bleed', build({ list, W, H, v }) {
@@ -137,9 +135,8 @@ const DESIGNS = (() => {
   } };
 
   D.mosaic = { name: 'Panel mosaic', build({ list, W, H, v }) {
-    const pw = W / 2, items = [B(0, 0, pw, H, '@dark'), B(0, 0, pw * .35, H * .25, '@accent'), B(pw * 1.55, H * .6, pw * .45, H * .4, '@light')];
-    const L = { x: pw * .09, y: H * .08, w: pw * .82, h: H * .84 }, R = { x: pw * 1.07, y: H * .08, w: pw * .8, h: H * .84 };
-    Engine.split(list, L, R, null, H * .006, v).forEach(c => items.push(P(c)));
+    const pw = W / 2, items = [B(0, 0, W, H, '@light'), B(0, 0, pw, H, '@dark'), B(0, 0, pw * .35, H * .25, '@accent'), B(pw * 1.55, H * .6, pw * .45, H * .4, '@accent')];
+    Smart.cells(list, W, H, v).forEach(c => items.push(P(c)));
     return { bg: '#ffffff', items };
   } };
 
@@ -183,7 +180,7 @@ const DESIGNS = (() => {
     return { bg: '#ffffff', items };
   } };
 
-  D.arch = { name: 'Arch & round', build({ list, W, H, v }) {
+  D.arch = { name: 'Arch & round', hidden: true, build({ list, W, H, v }) {
     const items = [B(W / 2 - W * .12, 0, W * .24, H, '@light')];
     const p = pages(W, H, H * .07), cells = Engine.split(list, p.L, p.R, p.F, H * .03, v);
     const big = cells.reduce((b, c) => c.w * c.h > b.w * b.h ? c : b, cells[0]);
@@ -196,7 +193,7 @@ const DESIGNS = (() => {
     return { bg: '#f6f2ec', items };
   } };
 
-  D.diagonal = { name: 'Diagonal cut', build(ctx) {
+  D.diagonal = { name: 'Diagonal cut', hidden: true, build(ctx) {
     const { list, W, H, v } = ctx;
     if (list.length === 1) return D.hero.build(ctx);
     const first = list[0], left = v % 2 === 0, bw = W * .56, items = [];
@@ -205,7 +202,7 @@ const DESIGNS = (() => {
     return { bg: '#ffffff', items };
   } };
 
-  D.story = { name: 'Title page', build({ list, W, H, v, idx }) {
+  D.story = { name: 'Title page', hidden: true, build({ list, W, H, v, idx }) {
     const right = (idx + v) % 2 === 0, pw = W / 2, hero = list[0], rest = list.slice(1);
     const ox = right ? 0 : pw, items = [P({ x: right ? pw : 0, y: 0, w: pw, h: H, id: hero.id })];
     items.push(B(ox + pw * .07, H * .06, pw * .86, H * .88, '@light', { opacity: .6 }));
@@ -224,7 +221,7 @@ const DESIGNS = (() => {
 function pickDesign(n, idx) {
   if (S.smart && n) return 'smart';
   if (n > 18) return 'collage2';   // the older designs hold 18 at most
-  const by = n <= 1 ? ['story', 'hero', 'fade'] : n <= 3 ? ['hero', 'arch', 'fade', 'polaroid', 'diagonal', 'block', 'story']
-    : n <= 6 ? ['block', 'clean', 'arch', 'tight', 'polaroid', 'mosaic', 'hero'] : ['mosaic', 'block', 'tight', 'clean'];
+  const by = n <= 1 ? ['hero', 'fade'] : n <= 3 ? ['hero', 'fade', 'polaroid', 'block']
+    : n <= 6 ? ['block', 'clean', 'tight', 'polaroid', 'mosaic', 'hero'] : ['mosaic', 'block', 'tight', 'clean'];
   return by[idx % by.length];
 }

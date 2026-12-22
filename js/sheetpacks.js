@@ -30,6 +30,14 @@ const Sheets = (() => {
   // plain boxes may stretch to any album size; drawn art only when the shape is close to the PSD's
   const plain = t => t.items.every(i => i.kind === 'block' || (i.kind === 'photo' && !i.mask));
   const fits = t => { const r = (S.size.W / S.size.H) / (t.aspect || 1); return !t.pack || Math.max(r, 1 / r) <= 1.3 || (plain(t) && Math.max(r, 1 / r) <= 2.3); };
+  /* designs the tool may pick by itself: no round photos and no big empty space (the others stay in the Designs tab) */
+  const goodM = new WeakMap(), ROUND = /^(circle|arch|capsule|heart|oval)$/;
+  function good(t) {
+    if (!t.pack) return true; if (goodM.has(t)) return goodM.get(t);
+    const p = t.items.filter(i => i.kind === 'photo' && (i.opacity ?? 1) >= .6); let c = 0;
+    if (!p.some(i => ROUND.test(i.shape || ''))) for (let a = 0; a < 48; a++) for (let b = 0; b < 16; b++) { const x = (a + .5) / 48, y = (b + .5) / 16; if (p.some(i => x > i.nx && x < i.nx + i.nw && y > i.ny && y < i.ny + i.nh)) c++; }
+    const ok = c / 768 >= .6; goodM.set(t, ok); return ok;
+  }
   /* the design edited to hold exactly n photos: neighbouring places are joined, or the biggest ones are split.
      Returns { items, drop } (drop = places that had to be left out), or null when it cannot be done. */
   const memo = new Map();
@@ -90,7 +98,7 @@ const Sheets = (() => {
     const n = ids.length, used = {}, out = []; if (!n) return out;
     S.spreads.forEach(sp => { used[sp.design] = (used[sp.design] || 0) + 1; });
     for (const t of S.templates) {
-      const k = tplSlots(t); if (!k || !fits(t)) continue;
+      const k = tplSlots(t); if (!k || !fits(t) || !good(t)) continue;
       const ad = k === n ? { items: t.items, drop: 0 } : adapt(t, n, o.hero != null); if (!ad) continue;
       let c = cropCost(ad, ids, o.hero) + (k === n ? 0 : .2 + .08 * Math.abs(k - n) + ad.drop * .8) + .35 * (used['tpl:' + t.id] || 0);
       if (o.hero != null && n > 1) {
@@ -200,5 +208,5 @@ const Sheets = (() => {
     const e = n - freeIds(sp).length;
     toast(`"${t.name}" ready` + (e > 0 ? ` · ${e} jaaga khaali: innu photo beku andre Photos tab-alli click maadi` : '') + (picked.length ? ' · Eega elements haaki' : ''), 6000, true);
   }
-  return { load, importFile, fits, ranked, group, auto, adapt, heroPlace, fixOf, set, cands, every, note, lazy, shown, panel, bind, setAuto };
+  return { load, importFile, fits, good, ranked, group, auto, adapt, heroPlace, fixOf, set, cands, every, note, lazy, shown, panel, bind, setAuto };
 })();

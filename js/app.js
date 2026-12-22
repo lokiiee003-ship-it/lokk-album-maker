@@ -395,7 +395,7 @@ function applyTemplate(sp, t) {
   sp.items.forEach(i => { delete i.slot; if (i.photo != null) People.crop(i); }); sp.items.push(...mine);
 }
 const tplSlots = t => t.items.filter(i => i.kind === 'photo').length;
-const tplsFor = n => S.templates.filter(t => tplSlots(t) === n && Sheets.fits(t));
+const tplsFor = n => S.templates.filter(t => tplSlots(t) === n && Sheets.fits(t) && Sheets.good(t));
 function makeSheets(ids) {
   const own = S.per === 'auto' && (S.smart ? Smart.group(sortedIds(ids)).map(g => ({ ids: g })) : Sheets.group(sortedIds(ids)));
   if (own) own.forEach(g => S.spreads.push(newSheet(g.ids, S.spreads.length, g.design)));
@@ -1480,7 +1480,7 @@ function importOptions(ids, target) {
     const first = Sheets.ranked(ids);
     for (const t of [...first, ...Sheets.every(ids).filter(t => !first.includes(t))]) mk(`${t.pack ? '' : 'PSD: '}${t.name} · ${Sheets.note(t, n)}`, sp => { Sheets.set(sp, t, tplSlots(t) < n); build(sp); });
     for (const [k, d] of Object.entries(DESIGNS)) {
-      if (k === 'blank') continue;
+      if (k === 'blank' || d.hidden) continue;
       const seen = new Set();
       for (let v = 0; v < (d.basic ? 1 : 3); v++) {
         const sp = { sid: 'x', ids: [...ids], design: k, v, accent: acc, bg: '#ffffff', items: [] }; build(sp, 0);
@@ -1489,7 +1489,7 @@ function importOptions(ids, target) {
         mk(d.name + (v ? ' ' + (v + 1) : ''), s => { s.design = k; s.v = v; build(s, 0); });
       }
     }
-    for (const st of ['row', 'circle', 'polaroid', 'panel', 'fit']) mk('Full sheet · ' + PSTYLES[st].name.replace(/^\S+ /, ''), sp => placePage(sp, 'F', ids, st));
+    for (const st of ['row', 'polaroid', 'panel', 'fit']) mk('Full sheet · ' + PSTYLES[st].name.replace(/^\S+ /, ''), sp => placePage(sp, 'F', ids, st));
   } else {
     const base = curSp(), side = target;
     for (const [k, st] of Object.entries(PSTYLES)) for (let v = 0; v < (st.row ? 1 : 2); v++) {

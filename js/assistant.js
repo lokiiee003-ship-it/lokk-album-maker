@@ -119,7 +119,7 @@ const Assist = (() => {
   /* ---------- the designs strip ---------- */
   function choices(ids, o = {}) {
     const list = Sheets.cands(ids, { hero: o.hero, side: o.side }).map(c => ({ label: c.t.name + (c.adapt ? ' · edit' : ''), fill: sp => { Sheets.set(sp, c.t, c.adapt); build(sp); } }));
-    if (!o.side) Basic.prem().map(k => ({ k, r: Math.random() })).sort((a, b) => a.r - b.r).slice(0, 6).forEach(({ k }, i) => list.splice(Math.min(list.length, 1 + i * 2), 0, { label: '★ ' + DESIGNS[k].name, fill: sp => { sp.design = k; sp.v = 0; build(sp); } }));
+    if (!o.side) Basic.prem().filter(k => DESIGNS[k].exact).map(k => ({ k, r: Math.random() })).sort((a, b) => a.r - b.r).slice(0, 6).forEach(({ k }, i) => list.splice(Math.min(list.length, 1 + i * 2), 0, { label: '★ ' + DESIGNS[k].name, fill: sp => { sp.design = k; sp.v = 0; build(sp); } }));
     if (o.hero != null && ids.length > 1) {   // plain sheets: the big photo alone on one page, the rest on the other
       const rest = ids.filter(x => x !== o.hero);
       const page = side => ({ label: side === 'L' ? L('Left page dodda photo', 'Big photo on left page') : L('Right page dodda photo', 'Big photo on right page'), fill: sp => { sp.pages = {}; sp.design = 'pages'; placePage(sp, side, [o.hero], 'box'); placePage(sp, side === 'L' ? 'R' : 'L', rest, 'grid'); } });

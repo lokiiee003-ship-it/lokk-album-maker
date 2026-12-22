@@ -116,9 +116,9 @@ const PREMIUM_ART = (() => {
       const f = room / tot;   // f > 1: room left over, f < 1: too tall for the box
       const along = f < 1 / 1.28 ? f * 1.28 : 1, across = Math.min(f, 1.28), cells = []; let m = (M - tot * across - g * (k - 1)) / 2;
       runs.forEach((r, ri) => { const th = size[ri] * across, w = r.map(i => size[ri] * inv[i] * along), full = w.reduce((s, x) => s + x, 0) + g * (r.length - 1); let l = (L - full) / 2; r.forEach((i, q) => { cells[i] = row ? R(b.x + l, b.y + m, w[q], th) : R(b.x + m, b.y + l, th, w[q]); cells[i].id = list[i].id; l += w[q] + g; }); m += th + g; });
-      const area = cells.reduce((s, c) => s + c.w * c.h, 0) / (b.w * b.h), small = Math.min(...cells.map(c => c.w * c.h)) / (b.w * b.h / n); opts.push({ cells, s: area + .25 * Math.min(1, small) - Math.abs(Math.log(across / along)) * .3 });
+      const area = cells.reduce((s, c) => s + c.w * c.h, 0) / (b.w * b.h), small = Math.min(...cells.map(c => c.w * c.h)) / (b.w * b.h / n); opts.push({ cells, s: 2 * area + .25 * Math.min(1, small) - Math.abs(Math.log(across / along)) * .3 });
     }
-    if (!opts.length) return even(list, b, g / .45); opts.sort((x, y) => y.s - x.s); return opts[v % Math.min(3, opts.length)].cells;
+    if (!opts.length) return even(list, b, g / .45); opts.sort((x, y) => y.s - x.s); const ok = opts.filter(o => o.s > opts[0].s - .25); return ok[v % Math.min(3, ok.length)].cells;
   }
   /* takes the photo that suits this cell best out of the list */
   const take = (list, c) => { let b = 0, d = 1e9; list.forEach((p, j) => { const e = Math.abs(Math.log(c.w / c.h / p.ar)) + j * .01; if (e < d) { d = e; b = j; } }); return { ...c, id: list.splice(b, 1)[0].id }; };
@@ -126,8 +126,8 @@ const PREMIUM_ART = (() => {
   /* ---------- arrangements: where the photos, panels, lines, title and flowers go ---------- */
   const A = {
     side({ l, W, H, v }) {   // one photo fills the left page
-      const big = take(l, R(0, 0, W / 2, H)), n = l.length, m = H * .12;
-      return { full: [big], cells: fill(l, R(W / 2 + m, H * .25, W / 2 - 2 * m, H * .61), H * .025, v), frame: [R(W / 2 + H * .045, H * .045, W / 2 - H * .09, H * .91)], title: n ? [W * .75, H * .075, 1] : [W * .75, H * .36, 1.7], flowers: [[W, 0, 1], [W / 2, H, n ? .55 : .8, false]] };
+      const big = take(l, R(0, 0, W / 2, H)), n = l.length, m = H * .065;
+      return { full: [big], cells: fill(l, R(W / 2 + m, H * .22, W / 2 - 2 * m, H * .71), H * .025, v), frame: [R(W / 2 + H * .045, H * .045, W / 2 - H * .09, H * .91)], title: n ? [W * .75, H * .075, 1] : [W * .75, H * .36, 1.7], flowers: [[W, 0, 1], [W / 2, H, n ? .55 : .8, false]] };
     },
     centre(c) {   // one in the middle, the others to both sides
       const { l, W, H, v } = c; if (l.length === 2) return A.side(c);
@@ -148,7 +148,7 @@ const PREMIUM_ART = (() => {
     },
     gallery(c) {   // matted prints in a row
       const { l, W, H, v } = c; if (l.length === 1) return A.centre(c);
-      const t0 = l.reduce((s, p) => s + p.ar, 0), many = (W * .88 - H * .075 * (l.length - 1)) / t0 < H * .42, b = R(W * .06, H * (many ? .09 : .14), W * .88, H * (many ? .72 : .6));
+      const t0 = l.reduce((s, p) => s + p.ar, 0), many = (W * .88 - H * .075 * (l.length - 1)) / t0 < H * .42, b = R(W * .06, H * (many ? .09 : .08), W * .88, H * .72);
       let cells; if (many) cells = fill(l, b, H * .05, v); else { const g = H * .03, t = l.reduce((s, p) => s + p.ar, 0), h = Math.min(b.h, (b.w - g * (l.length - 1)) / t); let x = W / 2 - (t * h + g * (l.length - 1)) / 2; cells = l.map(p => { const c = { ...R(x, b.y + (b.h - h) / 2, p.ar * h, h), id: p.id }; x += c.w + g; return c; }); }
       return { cells, mat: 1, frame: [R(H * .04, H * .04, W - H * .08, H * .92)], title: [W / 2, H * .835, .9], flowers: [[0, H, .6], [W, 0, .6]] };
     },
@@ -157,8 +157,8 @@ const PREMIUM_ART = (() => {
       return { full: [big], over: fill(l, n < 3 ? R(W * .52, H * .3, W * .42, H * .58) : R(W * .55, H * .28, W * .41, H * .63), H * .035, v), title: n ? [W * .8, H * .07, 1] : [W * .8, H * .36, 1.5], flowers: [[W, 0, .6], [W, H, .7]] };
     },
     cards({ l, W, H, v }) {
-      const k = Math.ceil(l.length / 2), m = H * .09; if (l.length === 1) return A.gallery({ l, W, H, v });
-      return { over: [...fill(l.slice(0, k), R(m, H * .2, W / 2 - 2 * m, H * .7), H * .045, v), ...fill(l.slice(k), R(W / 2 + m, H * .2, W / 2 - 2 * m, H * .7), H * .045, v)], title: [W / 2, H * .035, .85], flowers: [[0, 0, .6], [W, H, .6], [W, 0, .5], [0, H, .5]] };
+      const k = Math.ceil(l.length / 2), m = H * .06; if (l.length === 1) return A.gallery({ l, W, H, v }); if (l.length === 3) return A.pano({ l, W, H, v });
+      return { over: [...fill(l.slice(0, k), R(m, H * .17, W / 2 - 2 * m, H * .77), H * .03, v), ...fill(l.slice(k), R(W / 2 + m, H * .17, W / 2 - 2 * m, H * .77), H * .03, v)], title: [W / 2, H * .035, .85], flowers: [[0, 0, .6], [W, H, .6], [W, 0, .5], [0, H, .5]] };
     },
     pano(c) {   // three big photos across the top, the others in a row below
       const { l, W, H, v } = c; if (l.length < 2) return A.centre(c); if (l.length === 2) return A.side(c);
@@ -166,14 +166,14 @@ const PREMIUM_ART = (() => {
       return { full, gaps: R(0, 0, W, h), rule: h, cells: fill(l, R(W * .31, H * .7, W * .64, H * .25), H * .025, v), title: n ? [W * .155, H * .74, 1] : [W / 2, H * .73, 1.2], flowers: [[0, H, .55], [W, H, .55]] };
     },
     strips(c) {   // tall strips, paper edge to paper edge
-      const { l, W, H, v } = c; if (l.length === 1) return A.side(c);
+      const { l, W, H, v } = c; if (l.length === 1) return A.side(c); if (l.length < 4) return A.pano(c);
       const k = Math.min(3, l.length), g = H * .018, w = W * .18, x0 = W * .045, full = []; for (let i = 0; i < k; i++) full.push(take(l, R(x0 + i * (w + g), 0, w, H)));
       const x = x0 + k * (w + g) + H * .08, b = R(x, H * .27, W - x - H * .12, H * .6), cx = x + b.w / 2;
       return { full, gaps: R(x0 - g, 0, k * (w + g) + g, H), cells: fill(l, b, H * .025, v), title: l.length ? [cx, H * .085, 1] : [cx, H * .37, 1.6], flowers: [[W, 0, .75], [W, H, .75]] };
     },
     split({ l, W, H, v }) {   // quiet matted print on the left, an even wall of photos on the right
-      const w = W / 2, big = take(l, R(w * .2, H * .13, w * .6, H * .6));
-      return { big: [big], ring: 1, frame: [R(H * .045, H * .045, w - H * .09, H * .91)], full: l.length ? even(l, R(w, 0, w, H), H * .006) : [], title: l.length ? [w / 2, H * .79, .9] : [W * .75, H * .36, 1.7], flowers: l.length ? [[0, 0, .5], [w, H, .45]] : [[0, 0, .5], [w, H, .45], [W, 0, 1]] };
+      const w = W / 2, big = take(l, R(w * .08, H * .06, w * .84, H * .7));
+      return { big: [big], ring: 1, full: l.length ? even(l, R(w, 0, w, H), H * .006) : [], title: l.length ? [w / 2, H * .79, .9] : [W * .75, H * .36, 1.7], flowers: l.length ? [[0, 0, .5], [w, H, .45]] : [[0, 0, .5], [w, H, .45], [W, 0, 1]] };
     },
     capsules({ l, W, H, v }) {
       const k = Math.min(l.length, l.length > 5 ? 3 : 5), w = Math.min(W * .13, H * .42), g = H * .05, only = !l.length || k === l.length, x0 = only ? (W - k * w - (k - 1) * g) / 2 : W * .045, big = [];
@@ -198,15 +198,15 @@ const PREMIUM_ART = (() => {
     baby:    { bg: '#f5fafd', paper: 'sky', gold: '#e0a3ad', panel: '#d5e7f4', ink: '#4f7593', flower: 'confetti', mat: '#ffffff', words: ['Little Star', 'Happy birthday'] },
     wine:    { bg: '#fbf5ef', paper: 'silk', gold: '#a8824a', panel: '#5a1222', ink: '#6d1a2c', flower: 'rosewine', mat: '#ffffff', words: ['Happily Ever After', 'Our wedding'] },
   };
-  const LIST = [['Ivory Silk', 'silk', 'side'], ['Royal Velvet', 'velvet', 'centre'], ['Blush Romance', 'blush', 'arch'], ['Wine Roses', 'wine', 'band'], ['White Marble', 'marble', 'gallery'], ['Emerald Palm', 'emerald', 'overlap'], ['Temple Gold', 'temple', 'circle'], ['Golden Night', 'noir', 'pano'],
-    ['Marigold Haldi', 'haldi', 'cards'], ['Navy Deco', 'navy', 'strips'], ['Lilac Dream', 'lilac', 'capsules'], ['Garden Sage', 'sage', 'split'], ['Little Star', 'baby', 'circle'], ['Silk Arch', 'silk', 'arch'], ['Velvet Strips', 'velvet', 'strips'], ['Blush Gallery', 'blush', 'gallery'],
+  const LIST = [['Ivory Silk', 'silk', 'side'], ['Royal Velvet', 'velvet', 'centre'], ['Blush Romance', 'blush', 'side'], ['Wine Roses', 'wine', 'band'], ['White Marble', 'marble', 'gallery'], ['Emerald Palm', 'emerald', 'overlap'], ['Temple Gold', 'temple', 'pano'], ['Golden Night', 'noir', 'pano'],
+    ['Marigold Haldi', 'haldi', 'cards'], ['Navy Deco', 'navy', 'strips'], ['Lilac Dream', 'lilac', 'strips'], ['Garden Sage', 'sage', 'split'], ['Little Star', 'baby', 'strips'], ['Silk Panorama', 'silk', 'pano', 'silkarch'], ['Velvet Strips', 'velvet', 'strips'], ['Blush Gallery', 'blush', 'gallery'],
     ['Wine Panorama', 'wine', 'pano'], ['Marble Split', 'marble', 'split'], ['Emerald Centre', 'emerald', 'centre'], ['Temple Band', 'temple', 'band'], ['Noir Overlap', 'noir', 'overlap'], ['Haldi Side', 'haldi', 'side'], ['Navy Gallery', 'navy', 'gallery'], ['Lilac Cards', 'lilac', 'cards'],
-    ['Sage Arch', 'sage', 'arch'], ['Baby Capsules', 'baby', 'capsules'], ['Silk Overlap', 'silk', 'overlap'], ['Wine Circle', 'wine', 'circle'], ['Marble Centre', 'marble', 'centre'], ['Noir Cards', 'noir', 'cards']];
+    ['Sage Side', 'sage', 'side', 'sagearch'], ['Baby Overlap', 'baby', 'overlap', 'babycapsules'], ['Silk Overlap', 'silk', 'overlap'], ['Wine Overlap', 'wine', 'overlap', 'winecircle'], ['Marble Centre', 'marble', 'centre'], ['Noir Cards', 'noir', 'cards']];
 
   function mirror(items, W) {   // Layout ▶: the other way round
     const S = { dL: 'dR', dR: 'dL', diagL: 'diagR', diagR: 'diagL' }; items.forEach(i => { i.x = W - i.x - i.w; if (S[i.shape]) i.shape = S[i.shape]; if (i.kind === 'art') { i.flip = !i.flip; if (i.rot) i.rot = -i.rot; } });
   }
-  for (const [name, tk, ak] of LIST) DESIGNS['pm_' + name.toLowerCase().replace(/\W+/g, '')] = { name, basic: 5, premium: true, build({ list, W, H, v }) {
+  for (const [name, tk, ak, old] of LIST) DESIGNS['pm_' + (old || name).toLowerCase().replace(/\W+/g, '')] = { name, basic: 5, premium: true, build({ list, W, H, v }) {
     const t = T[tk], q = Math.abs(v), a = A[ak]({ l: [...list], W, H, v: q >> 1 }), th = H * .0035, under = [], items = [], words = [];
     const P = (c, o = {}) => ({ id: uid(), kind: 'photo', x: c.x, y: c.y, w: c.w, h: c.h, rot: 0, photo: c.id, px: .5, py: .4, zoom: 1, shape: c.shape || 'rect', border: 0, borderColor: t.mat, shadow: 0, bw: false, fade: 0, blur: 0, opacity: 1, ...o });
     if (t.paper) { const k = Math.max(W / 3, H); under.push(art(t.paper, (W - 3 * k) / 2, (H - k) / 2, 3 * k, k)); }   // covers the sheet, never squeezed

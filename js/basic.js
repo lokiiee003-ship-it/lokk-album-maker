@@ -78,7 +78,7 @@
       shape: t.shape || 'rect', border: t.mat ? H * .016 : t.line ? H * .004 : 0, borderColor: t.mat || t.line || '#ffffff', shadow: H * (t.shadow || 0), bw: !!t.bw, fade: 0, blur: 0, opacity: 1 });
     if (n === 1) { put({ x: m, y: m, w: W - 2 * m, h: H - 2 * m, id: list[0].id }); return { bg: t.bg, items }; }
     const q = v % 3;   // Layout ▶: as drawn, the other way round, then cells that follow the photo shapes
-    if ((q === 2 || q === -2) && n <= 18) { Engine.split(list, L, R, null, g, Math.floor(Math.abs(v) / 3)).forEach(put); return { bg: t.bg, items }; }
+    if ((q === 2 || q === -2) && n <= 18) { Smart.cells(list, W, H, Math.floor(Math.abs(v) / 3)).forEach(put); return { bg: t.bg, items }; }
     const tall = list.reduce((s, p) => s + Math.log(p.ar), 0) < 0, a = q ? Math.floor(n / 2) : Math.ceil(n / 2), A = page(a, L, g, t, tall), B = page(n - a, R, g, t, tall);
     if (q && t.lay === 'side') for (const [c, b] of [[A, L], [B, R]]) c.forEach(x => { x.x = 2 * b.x + b.w - x.x - x.w; });
     if (q && t.lay === 'lead') for (const [c, b] of [[A, L], [B, R]]) c.forEach(x => { x.y = 2 * b.y + b.h - x.y - x.h; });
@@ -91,7 +91,7 @@
 /* Cards in the Designs tab: every basic design with your photos in it (grey places when there are none). */
 const Basic = (() => {
   const temp = (k, ids) => { const sp = { sid: 'bd_' + k, ids: [...ids], design: k, v: 0, accent: ids.length ? autoAccent(ids) : S.theme, bg: '#ffffff', items: [] }; build(sp, 0); return Render.svgSpread(sp, S.size.W, S.size.H); };
-  const keys = () => Object.keys(DESIGNS).filter(k => k !== 'blank').sort((a, b) => rank(b) - rank(a)), rank = k => DESIGNS[k].premium ? 2 : DESIGNS[k].basic ? 1 : 0, prem = () => keys().filter(k => DESIGNS[k].premium);
+  const keys = () => Object.keys(DESIGNS).filter(k => k !== 'blank' && !DESIGNS[k].hidden).sort((a, b) => rank(b) - rank(a)), rank = k => DESIGNS[k].premium ? 2 : DESIGNS[k].basic ? 1 : 0, prem = () => keys().filter(k => DESIGNS[k].premium);
   function cards(V, only) {
     const sp = curSp();
     return keys().filter(k => !only || (only === 'premium') === !!DESIGNS[k].premium).filter(k => DESIGNS[k].basic || V.ids.length <= 18).map(k => `<button class="frm${DESIGNS[k].premium ? ' wide' : ''}${sp && !V.pick && sp.design === k ? ' on' : ''}" data-basic="${k}"><span class="ipv" data-bp="${k}" style="aspect-ratio:${S.size.W}/${S.size.H}"></span><span>${DESIGNS[k].name}</span></button>`).join('');

@@ -37,6 +37,8 @@ const Smart = (() => {
       const ph = c.filter(o => o.l.id != null), ar = ph.map(o => o.w * o.h), mean = ar.reduce((s, v) => s + v, 0) / (ar.length || 1), mn = Math.min(...ar), mx = Math.max(...ar);
       let s = (1 - cover) * .8 + (1 - ar.reduce((s, v) => s + v, 0) / area) * 2.6;   // empty space, then space the photos do not get
       if (ph.length > 1) { s += Math.max(0, .5 - mn / mean) * 6 + Math.max(0, mx / mean - 2.4) * .3; if (hero != null) { const hc = ph.find(o => o.l.id === hero); if (hc) s += (1 - hc.w * hc.h / mx) * 1.2; } }
+      else if (!title && ar[0] / area < .6) s += .45;   // one photo that leaves room: words beside it look better
+      if (n === 2 && !title && ar[0] + ar[1] < area * .62) s += .45;
       if (title) { const o = c.find(o => o.l.title), k = o.w * o.h / area; if (list.length) s += Math.max(0, .12 - k) * 5 + (Math.min(o.w, o.h) < box.h * .27 ? .5 : 0); }
       const sig = c.map(o => o.l.id + ':' + Math.round(o.x * 2) + ',' + Math.round(o.y * 2)).sort().join();
       if (res.some(r => r.sig === sig)) continue;
@@ -47,24 +49,29 @@ const Smart = (() => {
 
   const memo = new Map();
   /* the whole sheet: photos stay in album order, first ones left, the others right */
-  function plan(list, W, H, seed, wantTitle, hero, side) {
-    const key = [list.map(p => p.id + ':' + p.ar.toFixed(3)).join(), W, H, seed, wantTitle, hero, side].join('|'); if (memo.has(key)) return memo.get(key);
+  function plan(list, W, H, seed, wantTitle, hero, side, bare) {   // bare = photos only, no title place
+    const key = [!!bare, list.map(p => p.id + ':' + p.ar.toFixed(3)).join(), W, H, seed, wantTitle, hero, side].join('|'); if (memo.has(key)) return memo.get(key);
     const m = H * .045, g = H * .014, half = W / 2, L = { x: m, y: m, w: half - m * 1.5, h: H - 2 * m }, Rb = { ...L, x: half + m * .5 }, n = list.length, R = rnd(seed * 7919 + n * 31 + 7), out = [];
     const cand = (l, b) => {   // photos only, or photos with one title place
-      const a = l.length ? page(l, b, g, R, 0, hero) : [], t = page(l, b, g, R, 1, hero);
+      const a = l.length ? page(l, b, g, R, 0, hero) : [], t = bare ? [] : page(l, b, g, R, 1, hero);
       return [...a.slice(0, 5).map(r => ({ ...r, t: 0 })), ...t.slice(0, 5).map(r => ({ ...r, t: 1 }))];
     };
     if (side) cand(list, side === 'L' ? L : Rb).forEach(r => out.push({ s: r.s + (r.t ? .1 : 0), c: r.c }));
     else {
-      const mid = n / 2, ks = Array.from({ length: n + 1 }, (_, k) => k).filter(k => Math.abs(k - mid) <= (n <= 3 ? n : 2));
+      if (hero != null) list = [...list.filter(p => p.id === hero), ...list.filter(p => p.id !== hero)];   // the highlighted photo may have a page (nearly) alone
+      const mid = n / 2, ks = Array.from({ length: n + 1 }, (_, k) => k).filter(k => Math.abs(k - mid) <= (n <= 3 ? n : 2) || (hero != null && (k === 1 || k === 2)));
       for (const k of ks) {
         const A = cand(list.slice(0, k), L), B = cand(list.slice(k), Rb);
-        for (const a of A) for (const b of B) { const t = a.t + b.t; out.push({ s: a.s + b.s + (t === 2 ? .45 : (t === 1) === !!wantTitle ? 0 : .2) + Math.abs(k - mid) * .04 + (k && k < n ? 0 : .4), c: [...a.c, ...b.c] }); }
+        for (const a of A) for (const b of B) { const t = a.t + b.t; out.push({ s: a.s + b.s + (t === 2 ? .45 : (t === 1) === !!wantTitle ? 0 : .2) + (hero != null ? 0 : Math.abs(k - mid) * .04) + (k && k < n ? 0 : .4), c: [...a.c, ...b.c] }); }
       }
     }
     /* only really different arrangements, so neighbour sheets and Layout ▶ do not repeat the same look */
+    /* no page may be left (nearly) empty: a page with photos on less than half of it counts as worse */
+    if (!side && n > 1) out.forEach(o => { let l = 0, q = 0; o.c.forEach(c => { if (c.l.id != null) { if (c.x < half) l += c.w * c.h; else q += c.w * c.h; } }); [l, q].forEach(a => { o.s += Math.max(0, .55 - a / (half * H)) * 3; }); });
+    if (hero != null && n > 1) out.forEach(o => { let big = 0, mine = 0; o.c.forEach(c => { if (c.l.id == null) return; const a = c.w * c.h; if (a > big) big = a; if (c.l.id === hero) mine = a; }); if (mine) o.s += (1 - mine / big) * 4; });   // the highlighted photo is the biggest of the sheet
     out.sort((a, b) => a.s - b.s); const seen = new Set(), r = [];
-    for (const o of out) { const k = o.c.map(c => (c.l.title ? 'T' : '') + (c.x < half ? 'L' : 'R') + Math.round(c.w * c.h * 60 / (W * H))).sort().join(); if (seen.has(k)) continue; seen.add(k); r.push(o); if (r.length > 11) break; }
+    for (const o of out) { if (r.length && o.s > out[0].s + .7) break; const k = o.c.map(c => (c.l.title ? 'T' : '') + (c.x < half ? 'L' : 'R') + Math.round(c.w * c.h * 60 / (W * H))).sort().join(); if (seen.has(k)) continue; seen.add(k); r.push(o); if (r.length > 11) break; }
+    for (let i = 0, k = r.length; k && r.length < 4; i++) r.push({ ...r[i % k] });   // few good ones: the same turned round
     r.forEach((o, i) => { const f = seed + i * 3; o.c = o.c.map(c => { const lf = c.x < half, b = lf ? L : Rb, fx = lf ? f & 1 : f & 2, fy = lf ? f & 2 : f & 4; return { ...c, x: fx ? 2 * b.x + b.w - c.x - c.w : c.x, y: fy ? 2 * b.y + b.h - c.y - c.h : c.y }; }); });
     if (memo.size > 200) memo.clear(); memo.set(key, r); return r;
   }
@@ -74,12 +81,12 @@ const Smart = (() => {
     ['Joy', 'Smiles all around'], ['Our Family', 'Love, laughter, blessings'], ['Cherished', 'Every little moment'], ['Gratitude', 'Thankful and blessed']];
   const deco = o => ({ id: uid(), kind: 'art', rot: 0, opacity: 1, tint: null, flip: false, fix: true, ...o });
 
-  function build({ list, W, H, v = 0, idx = 0, hero = null, sp = null }) {
-    const q = Math.abs(v), look = sp ? (sp.look ?? (sp.look = idx)) : idx, L = window.PM2_LOOKS || [], [, bd, tone, corner = [], line] = L.length ? L[(look * 13 + Math.floor(q / 6)) % L.length] : [];
+  function build({ list, W, H, v = 0, idx = 0, hero = null, sp = null, skin = null, only = '' }) {   // skin = always this background; only = 'L' / 'R': fill just that page
+    const q = Math.abs(v), look = skin != null ? skin : sp ? (sp.look ?? (sp.look = idx)) : idx, L = window.PM2_LOOKS || [], [, bd, tone, corner = [], line] = L.length ? L[skin != null ? skin : (look * 13 + Math.floor(q / 6)) % L.length] : [];
     const c = (window.PM2_INK || {})[tone] || tone || '#55524d', half = W / 2;
     /* a layout you added by hand keeps its page: the smart part takes the other page */
-    const mine = sp ? sp.items.filter(i => i.user && i.kind === 'photo') : [], onL = mine.some(i => i.x + i.w / 2 < half), onR = mine.some(i => i.x + i.w / 2 >= half), side = onL && !onR ? 'R' : onR && !onL ? 'L' : '';
-    const opts = plan(list, W, H, look + 1, look % 2 === 0 && list.length <= 12, hero, side), near = opts.filter(o => o.s < opts[0].s + .3).length || 1, pick = opts[(q + look % near) % (opts.length || 1)];
+    const mine = sp ? sp.items.filter(i => i.user && i.kind === 'photo') : [], onL = mine.some(i => i.x + i.w / 2 < half), onR = mine.some(i => i.x + i.w / 2 >= half), side = only || (onL && !onR ? 'R' : onR && !onL ? 'L' : '');
+    const seed = skin != null ? skin % 6 : look, opts = plan(list, W, H, seed + 1, seed % 2 === 0 && list.length <= 12, hero, side), near = opts.filter(o => o.s < opts[0].s + .3).length || 1, pick = opts[(q + look % near) % (opts.length || 1)];
     const under = [], ph = [], top = [], el = (id, x, y, sz, right, low, into = under) => { const a = S.assets.get(id); if (!a) return; const k = sz / Math.max(a.w, a.h), w = a.w * k, h = a.h * k; into.push(deco({ asset: id, x: right ? x - w : x, y: low ? y - h : y, w, h, flip: !!right })); };
     if (typeof bd === 'number') under.push(deco({ asset: null, bd, bdesign: true, x: 0, y: 0, w: W, h: H }));
     else if (bd && S.assets.get(bd)) under.push(deco({ asset: bd, cover: true, bdesign: true, x: 0, y: 0, w: half, h: H }), deco({ asset: bd, cover: true, bdesign: true, flip: true, x: half, y: 0, w: half, h: H }));
@@ -98,7 +105,7 @@ const Smart = (() => {
       if (la) top.push(deco({ asset: line, x: cx - lh * la.w / la.h / 2, y: two.y + two.h * 1.4, w: lh * la.w / la.h, h: lh }));
     }
     /* flowers peeping out from behind the photos at the outer corners */
-    if (corner[0] && !side) { el(corner[0], 0, 0, H * .3, false, false); el(corner[1] || corner[0], W, H, H * .3, true, true); }
+    if (corner[0] && (only || !side)) { el(corner[0], 0, 0, H * .3, false, false); el(corner[1] || corner[0], W, H, H * .3, true, true); }
     return { bg: '#ffffff', items: [...under, ...ph, ...top], exact: true };
   }
 
@@ -120,7 +127,9 @@ const Smart = (() => {
     snap(true); setOn(true); S.spreads.forEach((sp, i) => { if (!sp.ids.length) return; sp.design = 'smart'; sp.v = 0; sp.pages = null; sp.fix = null; sp.look = i; build0All(sp, i); });
     S.sel = null; renderAll(); toast(L('Ella sheets smart design aaytu. Yaava photo kooda cut aagilla', 'All sheets use the smart design. No photo is cut'), 6000, true);
   }
+  /* only the places, for the older designs: both pages filled, every place in the shape of its photo */
+  function cells(list, W, H, v = 0) { const o = plan(list, W, H, 1, false, null, '', true); return o.length ? o[Math.abs(v) % o.length].c.map(c => ({ x: c.x, y: c.y, w: c.w, h: c.h, id: c.l.id })) : []; }
   const build0All = (sp, i) => window.build ? window.build(sp, i) : 0;
-  return { build, plan, group, refit, setOn, all };
+  return { build, plan, cells, group, refit, setOn, all };
 })();
-DESIGNS.smart = { name: '✨ Smart (photo cut illa)', build: Smart.build };
+DESIGNS.smart = { name: '✨ Smart (photo cut illa)', exact: true, build: Smart.build };
