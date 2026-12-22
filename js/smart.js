@@ -81,28 +81,34 @@ const Smart = (() => {
     ['Joy', 'Smiles all around'], ['Our Family', 'Love, laughter, blessings'], ['Cherished', 'Every little moment'], ['Gratitude', 'Thankful and blessed']];
   const deco = o => ({ id: uid(), kind: 'art', rot: 0, opacity: 1, tint: null, flip: false, fix: true, ...o });
 
+  const element = (into, id, x, y, sz, right, low) => { const a = S.assets.get(id); if (!a) return; const k = sz / Math.max(a.w, a.h), w = a.w * k, h = a.h * k; into.push(deco({ asset: id, x: right ? x - w : x, y: low ? y - h : y, w, h, flip: !!right })); };
+  function titleIn(o, { W, H, corner, line, c, words, under, top }) {
+    const el = (...a) => element(under, ...a);
+    /* title place: flower in two corners, words in the middle, a line below */
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2, sm = Math.min(o.w, o.h), fl = corner[0] || 'pk_el53', fl2 = corner[1] || fl;
+    el(fl, o.x, o.y, sm * .42, false, false); el(fl2, o.x + o.w, o.y + o.h, sm * .42, true, true);
+    const [a, b] = words, room = o.w * .8;
+    const one = makeText('script', cx, 0, H, a); Object.assign(one, { color: c, size: Math.min(H * .1, o.h * .3) }); fitText(one); if (one.w > room) { one.size *= room / one.w; fitText(one); }
+    const two = makeText('modern', cx, 0, H, b); Object.assign(two, { color: c, size: Math.max(H * .011, one.size * .2), weight: 400, spacing: .2, upper: true }); fitText(two); if (two.w > room) { two.size *= room / two.w; fitText(two); }
+    const la = S.assets.get(line), lw = la ? Math.min(room * .6, one.w * .8) : 0, lh = la ? Math.min(lw * la.h / la.w, one.h * .5) : 0, tot = one.h + two.h + (la ? lh + two.h * .4 : 0);
+    one.x = cx - one.w / 2; one.y = cy - tot / 2; two.x = cx - two.w / 2; two.y = one.y + one.h * 1.1; top.push(one, two);
+    if (la) top.push(deco({ asset: line, x: cx - lh * la.w / la.h / 2, y: two.y + two.h * 1.4, w: lh * la.w / la.h, h: lh }));
+  }
+
   function build({ list, W, H, v = 0, idx = 0, hero = null, sp = null, skin = null, only = '' }) {   // skin = always this background; only = 'L' / 'R': fill just that page
     const q = Math.abs(v), look = skin != null ? skin : sp ? (sp.look ?? (sp.look = idx)) : idx, L = window.PM2_LOOKS || [], [, bd, tone, corner = [], line] = L.length ? L[skin != null ? skin : (look * 13 + Math.floor(q / 6)) % L.length] : [];
     const c = (window.PM2_INK || {})[tone] || tone || '#55524d', half = W / 2;
     /* a layout you added by hand keeps its page: the smart part takes the other page */
     const mine = sp ? sp.items.filter(i => i.user && i.kind === 'photo') : [], onL = mine.some(i => i.x + i.w / 2 < half), onR = mine.some(i => i.x + i.w / 2 >= half), side = only || (onL && !onR ? 'R' : onR && !onL ? 'L' : '');
     const seed = skin != null ? skin % 6 : look, opts = plan(list, W, H, seed + 1, seed % 2 === 0 && list.length <= 12, hero, side), near = opts.filter(o => o.s < opts[0].s + .3).length || 1, pick = opts[(q + look % near) % (opts.length || 1)];
-    const under = [], ph = [], top = [], el = (id, x, y, sz, right, low, into = under) => { const a = S.assets.get(id); if (!a) return; const k = sz / Math.max(a.w, a.h), w = a.w * k, h = a.h * k; into.push(deco({ asset: id, x: right ? x - w : x, y: low ? y - h : y, w, h, flip: !!right })); };
+    const under = [], ph = [], top = [], el = (...a) => element(under, ...a);
     if (typeof bd === 'number') under.push(deco({ asset: null, bd, bdesign: true, x: 0, y: 0, w: W, h: H }));
     else if (bd && S.assets.get(bd)) under.push(deco({ asset: bd, cover: true, bdesign: true, x: 0, y: 0, w: half, h: H }), deco({ asset: bd, cover: true, bdesign: true, flip: true, x: half, y: 0, w: half, h: H }));
     if (!pick) return { bg: '#ffffff', items: under, exact: true };
     let ti = 0;
     for (const o of pick.c) {
       if (o.l.id != null) { ph.push({ id: uid(), kind: 'photo', x: o.x, y: o.y, w: o.w, h: o.h, rot: 0, photo: o.l.id, px: .5, py: .5, zoom: 1, shape: 'rect', border: 0, borderColor: '#ffffff', shadow: H * .003, bw: false, fade: 0, blur: 0, opacity: 1, cell: { x: o.x, y: o.y, w: o.w, h: o.h } }); continue; }
-      /* title place: flower in two corners, words in the middle, a line below */
-      const cx = o.x + o.w / 2, cy = o.y + o.h / 2, sm = Math.min(o.w, o.h), fl = corner[0] || 'pk_el53', fl2 = corner[1] || fl;
-      el(fl, o.x, o.y, sm * .42, false, false); el(fl2, o.x + o.w, o.y + o.h, sm * .42, true, true);
-      const [a, b] = WORDS[(look + ti++ * 5) % WORDS.length], room = o.w * .8;
-      const one = makeText('script', cx, 0, H, a); Object.assign(one, { color: c, size: Math.min(H * .1, o.h * .3) }); fitText(one); if (one.w > room) { one.size *= room / one.w; fitText(one); }
-      const two = makeText('modern', cx, 0, H, b); Object.assign(two, { color: c, size: Math.max(H * .011, one.size * .2), weight: 400, spacing: .2, upper: true }); fitText(two); if (two.w > room) { two.size *= room / two.w; fitText(two); }
-      const la = S.assets.get(line), lw = la ? Math.min(room * .6, one.w * .8) : 0, lh = la ? Math.min(lw * la.h / la.w, one.h * .5) : 0, tot = one.h + two.h + (la ? lh + two.h * .4 : 0);
-      one.x = cx - one.w / 2; one.y = cy - tot / 2; two.x = cx - two.w / 2; two.y = one.y + one.h * 1.1; top.push(one, two);
-      if (la) top.push(deco({ asset: line, x: cx - lh * la.w / la.h / 2, y: two.y + two.h * 1.4, w: lh * la.w / la.h, h: lh }));
+      titleIn(o, { W, H, corner, line, c, words: WORDS[(look + ti++ * 5) % WORDS.length], under, top });
     }
     /* flowers peeping out from behind the photos at the outer corners */
     if (corner[0] && (only || !side)) { el(corner[0], 0, 0, H * .3, false, false); el(corner[1] || corner[0], W, H, H * .3, true, true); }
@@ -130,6 +136,6 @@ const Smart = (() => {
   /* only the places, for the older designs: both pages filled, every place in the shape of its photo */
   function cells(list, W, H, v = 0) { const o = plan(list, W, H, 1, false, null, '', true); return o.length ? o[Math.abs(v) % o.length].c.map(c => ({ x: c.x, y: c.y, w: c.w, h: c.h, id: c.l.id })) : []; }
   const build0All = (sp, i) => window.build ? window.build(sp, i) : 0;
-  return { build, plan, cells, rnd, tree, put, group, refit, setOn, all };
+  return { build, plan, cells, titleIn, element, deco, WORDS, rnd, tree, put, group, refit, setOn, all };
 })();
 DESIGNS.smart = { name: '✨ Smart (photo cut illa)', exact: true, build: Smart.build };

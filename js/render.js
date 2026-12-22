@@ -212,3 +212,12 @@ const Render = (() => {
 
   return { cropTo, PATHS, inset: border, SHAPES, shapePath, cover, svgSpread, svgItem, svgOverlay, drawItem, itemBounds, canvas, col, loadImage };
 })();
+
+/* A background or element picture that can not be loaded (no connection): hide it instead of the browser's broken-picture
+   sign, which would fill the whole sheet, and say so once. */
+document.addEventListener('error', e => {
+  const el = e.target, t = el && el.tagName ? el.tagName.toLowerCase() : ''; if (t !== 'image' && t !== 'img') return;
+  const src = el.getAttribute('href') || el.getAttribute('src') || ''; if (!src.startsWith('assets/')) return;
+  el.style.visibility = 'hidden'; if (window.__noPics) return; window.__noPics = true;
+  if (typeof toast === 'function') toast(L('Background pictures load aagtilla. Internet nodi, page refresh maadi (album save aagiruttade)', 'Background pictures can not be loaded. Check the connection and refresh the page'), 9000);
+}, true);

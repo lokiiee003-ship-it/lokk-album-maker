@@ -98,7 +98,7 @@ const Act = (() => {
         const ids = freeIds(sp); snap(true);
         const t = !/^(next|prev|previous|random|other|different)$/.test(q) && S.templates.find(t => t.name.toLowerCase() === q) || S.templates.find(t => t.name.toLowerCase() === 'sheet ' + q || t.name.toLowerCase() === 'creation ' + q);
         const k = Object.keys(DESIGNS).find(k => k === q || DESIGNS[k].name.toLowerCase() === q) || Object.keys(DESIGNS).find(k => !/^(next|prev|previous|random|other|different)$/.test(q) && DESIGNS[k].name.toLowerCase().includes(q));
-        if (q === 'premium' || q === '4x6') { const K = Basic.prem().filter(k => DESIGNS[k].exact); Frames.unbox(sp); sp.design = K[(K.indexOf(sp.design) + 1 + (K.includes(sp.design) ? 0 : S.spreads.indexOf(sp) * 7)) % K.length]; sp.v = 0; build(sp); }
+        if (q === 'premium' || q === '4x6') { const K = Basic.prem().filter(k => q === '4x6' ? k.startsWith('pm2_') : DESIGNS[k].exact); Frames.unbox(sp); sp.design = K[(K.indexOf(sp.design) + 1 + (K.includes(sp.design) ? 0 : S.spreads.indexOf(sp) * 7)) % K.length]; sp.v = 0; build(sp); }
         else if (t) { Sheets.set(sp, t, tplSlots(t) !== ids.length); build(sp); }
         else if (k) { sp.design = k; sp.v = 0; build(sp); }
         else if (a.name && !/^(next|prev|previous|random|other|different)$/.test(q)) { hist.undo.pop(); no(`"${esc(a.name)}" design illa.`, `There is no design called "${esc(a.name)}".`); }
