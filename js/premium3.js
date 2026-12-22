@@ -60,13 +60,54 @@ if (typeof DESIGNS !== 'undefined') (() => {
     ['Peach Garden', 10, '((t|w)/((w|w)|w))', '((w|(t|x))/(w|w))'],
     ['Leaf Shade', 37, '(((w|x)/w)|t)', '((t|(w|t))/(w|x))'],
     ['Spring Corners', 13, '((w/w)|(x/(t|t)))', '(((t|x)|t)/(w|w))'],
+    // sheets on the photo backdrops, and more drawn ones: the background is written out here
+    ['Misty Garden', ['Misty Garden', 'pb_00', 'green', [], 'pk_el29', 0], 'w', '((w|(w/w))/(w|(w|x)))'],
+    ['Palm Mist', ['Palm Mist', 'pb_02', 'green', [], 'pk_el23', 1], '((w/x)|((w|w)/w))', '(t|(w/x))'],
+    ['Blue Berry', ['Blue Berry', 'pb_03', 'blue', [], 'pk_el46', 2, 1], '(t|(w/(w|x)))', '((w/w)|(w/(t|x)))'],
+    ['Poppy Field', ['Poppy Field', 'pb_04', 'peach', [], 'pk_el17', 3, 1], '((w|(w/w))/(w|(x|w)))', '(t|(x/(t|t)))'],
+    ['Moon Branch', ['Moon Branch', 'pb_05', 'grey', [], 'pk_el20', 4, 1], '((w/w)|(w/x))', '((w|(w/w))/(x|(w|w)))'],
+    ['Sun Meadow', ['Sun Meadow', 'pb_06', 'green', [], 'pk_el41', 5, 1], '(t|(w/(t|(t|t))))', 'w'],
+    ['Indigo Bloom', ['Indigo Bloom', 'pb_07', 'blue', [], 'pk_el24', 0, 1], '((w|w)/(w|x))', '((w|x)/(t|(w|w)))'],
+    ['Olive Curve', ['Olive Curve', 'pb_09', 'green', ['pk_el53'], 'pk_el29', 1, 1], '(t|(w/(w|x)))', '(t|(x/(t|(w/w))))'],
+    ['Red Hibiscus', ['Red Hibiscus', 'pb_10', 'pink', [], 'pk_el21', 2], '(t|((w|t)/(t|x)))', '(t|((w/t)|(t/t)))'],
+    ['Soft Linen', ['Soft Linen', 'pb_11', 'beige', ['pk_el27', 'pk_el57'], 'pk_el14', 3], '(t|((t/t)|(w/t)))', '(t|((w|t)/(x|t)))'],
+    ['Pebble Love', ['Pebble Love', 'pb_14', 'beige', [], 'pk_el23', 4, 1], 'w', '((w/t)|(t|(t/t)))'],
+    ['Golden Sand', ['Golden Sand', 'pb_15', 'beige', ['pk_el60', 'pk_el19'], 'pk_el24', 5], '(t|(w/x))', '(t|((t|w)/(t|x)))'],
+    ['Clay Paper', ['Clay Paper', 'pb_18', 'peach', [], 'pk_el17', 0, 1], '(t|((t|w)/(x|t)))', '(t|((w|t)/(x|t)))'],
+    ['Flower Shadow', ['Flower Shadow', 'pb_19', 'grey', ['pk_el35'], 'pk_el20', 1], '(t|((w|w)/(t|(w/x))))', '((w/x)|((w|w)/w))'],
+    ['Ginkgo Lace', ['Ginkgo Lace', 'pb_22', 'green', [], 'pk_el41', 2], '((w|x)/(w|(w|w)))', '(t|((w|w)/((w|w)/x)))'],
+    ['Green Sunrise', ['Green Sunrise', 'pb_24', 'green', [], 'pk_el23', 3, 1], '(t|((w|w)/((w|t)/x)))', 'w'],
+    ['Sage Wave', ['Sage Wave', 'pb_26', 'green', ['pk_el04'], 'pk_el29', 4, 1], '((w/x)|(w/(t|t)))', '(t|((w|t)/(t|x)))'],
+    ['Little Leaf', ['Little Leaf', 'pb_27', 'green', [], 'pk_el41', 5], '((w|x)/(w|(w|t)))', '((w/x)|((t|t)/w))'],
+    ['Daisy Autumn', ['Daisy Autumn', 'pb_29', 'peach', [], 'pk_el14', 0], '((w|x)/(w|(w|t)))', '(t|((w|w)/((t|w)/x)))'],
+    ['Brown Fern', ['Brown Fern', 'pb_31', 'beige', [], 'pk_el24', 1, 1], '(t|((w|t)/(t|(w/x))))', '((w|x)/(w|(t|w)))'],
+    ['Terracotta Arch', ['Terracotta Arch', 'pb_33', 'peach', ['pk_el50'], 'pk_el46', 2, 1], 'w', '(t|((w|t)/(t|(x/w))))'],
+    ['Balloon Tree', ['Balloon Tree', 'pb_34', 'green', [], 'pk_el21', 3, 1], '((w/x)|(w/(t|t)))', '((w|x)/(t|(w|w)))'],
+    ['Warm Clouds', ['Warm Clouds', 'pb_35', 'beige', ['pk_el45'], 'pk_el29', 4], '((w/w)|(w/(t|x)))', '((w|x)/(w|(t|t)))'],
+    ['Magnolia', ['Magnolia', 'pb_36', 'green', [], 'pk_el23', 5, 1], '(t|((w|t)/(x|(w/w))))', '((w/w)|(w/(x|t)))'],
+    ['Kraft Paper', ['Kraft Paper', 'pb_39', 'beige', ['pk_el05', 'pk_el54'], 'pk_el24', 0], '((w|x)/(w|(t|t)))', '(t|((w|t)/((w|w)/x)))'],
+    ['Forest Mist', ['Forest Mist', 'pb_40', 'green', ['pk_el39'], 'pk_el20', 1], '(t|((w|x)/(t|(w/w))))', 'w'],
+    ['Autumn Leaf', ['Autumn Leaf', 'pb_41', 'peach', [], 'pk_el17', 2, 1], '((w|w)/(w|(x|t)))', '((w/w)|(w/(x|t)))'],
+    ['Palm Sand', ['Palm Sand', 'pb_43', 'beige', ['pk_el31'], 'pk_el14', 3], '((w/w)|(w/x))', '((w|w)/(t|(w|x)))'],
+    ['Gold Twig', ['Gold Twig', 'pb_44', 'beige', [], 'pk_el24', 4], '(t|(w/x))', '(t|((t|w)/(t|(w/x))))'],
+    ['Rose Water', ['Rose Water', 2, 'pink', ['pk_el52'], 'pk_el21', 5], '(t|((t|w)/(t|(x/w))))', '(t|(w/(w|x)))'],
+    ['Mint Fern', ['Mint Fern', 17, 'green', [], 'pk_el41', 0], 'w', '(t|((t|w)/(x|(w/w))))'],
+    ['Blush Leaves', ['Blush Leaves', 20, 'pink', ['pk_el63a', 'pk_el63b'], 'pk_el17', 1], '((w/w)|(w/x))', '(t|(x/(t|t)))'],
+    ['Meadow Grass', ['Meadow Grass', 22, 'green', [], 'pk_el29', 2, 1], '((w/w)|(w/x))', '(t|((t|w)/(x|t)))'],
+    ['Sky Fern', ['Sky Fern', 24, 'blue', [], 'pk_el46', 3], '(t|((t|w)/((w|w)/x)))', '((w|w)/(w|x))'],
+    ['Berry Fern', ['Berry Fern', 25, 'pink', [], 'pk_el21', 4, 1], '(t|(x/(t|(w/w))))', '(t|((t/t)|((t|t)/x)))'],
+    ['Mint Rings', ['Mint Rings', 39, 'green', ['pk_el47'], 'pk_el23', 5], '(t|((t|x)/(t|(t|t))))', 'w'],
+    ['Lilac Ribbon', ['Lilac Ribbon', 48, 'lilac', ['pk_el45'], 'pk_el46', 0], '(t|((w|t)/(t|x)))', '(t|((t|w)/(t|x)))'],
+    ['Peach Fern', ['Peach Fern', 28, 'peach', [], 'pk_el14', 1], '((w|x)/(w|(t|w)))', '(t|((w|t)/(x|t)))'],
+    ['Blue Torn Paper', ['Blue Torn Paper', 57, 'blue', ['pk_el01'], 'pk_el20', 2], '(t|((t|w)/(t|x)))', '(t|((x|w)/(t|(w/w))))'],
+    ['Sage Frame', ['Sage Frame', 78, 'green', ['pk_el55a', 'pk_el55b'], 'pk_el41', 3], '(t|((x|t)/(t|(t|t))))', '(t|((t|w)/(x|t)))'],
   ];
-  const memo = new Map();
+  const lookOf = l => Array.isArray(l) ? l : PM2_LOOKS[l], memo = new Map();
   const turn = (t, R) => { const o = []; (function go(n) { if (n.k) return; o.push(n); go(n.A); go(n.B); })(t); if (!o.length) return 0; const n = o[Math.floor(R() * o.length)]; n.H = !n.H; return .15; };
   /* the best way to put these photos in the two page trees: pages filled, nothing tiny, the highlighted photo biggest */
   function arrange(li, list, W, H, hero, v) {
     const key = JSON.stringify([li, list.map(p => [p.id, +p.ar.toFixed(3)]), W, H, hero, v]); if (memo.has(key)) return memo.get(key);
-    const [, look, a, b] = LIST[li], gold = /Gold Frame/.test(PM2_LOOKS[look][0]), m = H * (gold ? .085 : .055), mid = H * .035, g = H * .012, half = W / 2, R = Smart.rnd(li * 977 + 13 + (v >> 2) * 101), base = [Tree3.parse(a), Tree3.parse(b)];
+    const [, look, a, b] = LIST[li], gold = /Gold Frame/.test(lookOf(look)[0]), m = H * (gold ? .085 : .055), mid = H * .035, g = H * .012, half = W / 2, R = Smart.rnd(li * 977 + 13 + (v >> 2) * 101), base = [Tree3.parse(a), Tree3.parse(b)];
     const box = [{ x: m, y: m, w: half - m - mid, h: H - 2 * m }, { x: half + mid, y: m, w: half - m - mid, h: H - 2 * m }], n = list.length, k0 = base.map(t => Tree3.leaves(t).filter(l => l.k !== 'x').length), k = k0[0] + k0[1], empty = list.every(p => p.id == null);
     let best = null; if (n < 2) return null;
     for (let q = 0; q < (empty ? 1 : 520); q++) {
@@ -92,14 +133,15 @@ if (typeof DESIGNS !== 'undefined') (() => {
     const q = Math.abs(v), mine = sp && sp.items.some(i => i.user && i.kind === 'photo');
     const l = list.map(p => ({ id: p.id, ar: p.ar })), o = mine ? null : arrange(li, l, W, H, hero, q);
     if (!o || Math.min(...o.cov) < .5) return Smart.build({ list, W, H, v: q + li % 5, hero, sp, skin: look });   // one photo, or your own layout on a page
-    const [, bd, tone, corner = [], line] = PM2_LOOKS[look], c = PM2_INK[tone] || tone, half = W / 2, under = [], ph = [], top = [], D = Smart.deco;
+    const [, bd, tone, corner = [], line] = lookOf(look), c = PM2_INK[tone] || tone, half = W / 2, under = [], ph = [], top = [], D = Smart.deco;
     if (typeof bd === 'number') under.push(D({ asset: null, bd, bdesign: true, x: 0, y: 0, w: W, h: H }));
     else under.push(D({ asset: bd, cover: true, bdesign: true, x: 0, y: 0, w: half, h: H }), D({ asset: bd, cover: true, bdesign: true, flip: true, x: half, y: 0, w: half, h: H }));
     if (corner[0]) { Smart.element(under, corner[0], 0, 0, H * .3, false, false); Smart.element(under, corner[1] || corner[0], W, H, H * .3, true, true); }
     let ti = 0;
     for (const r of o.cs) {
       const x = q & 1 ? W - r.x - r.w : r.x, y = q & 2 ? H - r.y - r.h : r.y, e = { x, y, w: r.w, h: r.h };   // Layout ▶: turned round
-      if (r.title) { Smart.titleIn(e, { W, H, corner, line, c, words: Smart.WORDS[(li + ti++ * 5) % Smart.WORDS.length], under, top }); continue; }
+      if (r.title) { if (lookOf(look)[6]) under.push({ id: uid(), kind: 'block', ...e, rot: 0, color: '#fffdf8', shape: 'rect', opacity: .82, fix: true });   // a bold background: light paper behind the words
+        Smart.titleIn(e, { W, H, corner, line, c, words: Smart.WORDS[(li + ti++ * 5) % Smart.WORDS.length], under, top }); continue; }
       ph.push({ id: uid(), kind: 'photo', ...e, rot: 0, photo: r.id, px: .5, py: .5, zoom: 1, shape: 'rect', border: 0, borderColor: '#ffffff', shadow: H * .003, bw: false, fade: 0, blur: 0, opacity: 1, cell: { ...e } });
     }
     return { bg: '#ffffff', items: [...under, ...ph, ...top], exact: true };

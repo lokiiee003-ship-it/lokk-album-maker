@@ -572,7 +572,7 @@ function renderTabInner() {
       <label class="usetpl"><input type="checkbox" id="smartOn"${S.smart ? ' checked' : ''}> <b>✨ ${L('Smart design: photo cut aagalla, khaali jaaga illa', 'Smart design: no photo is cut, no empty space')}</b></label>
       <div class="btnrow"><button id="smartAll" title="${L('Eega iro sheets-na kooda smart design maadutte', 'Changes the sheets you have to the smart design')}">✨ ${L('Ee album-na smart maadi', 'Make this album smart')}</button></div>
       <div class="hint" id="nHint">${nN && nAlb ? `≈ ${Math.floor(nAlb / Math.min(nN, nAlb))}${nAlb % Math.min(nN, nAlb) ? '–' + Math.ceil(nAlb / Math.min(nN, nAlb)) : ''} photos prati sheet-alli` : 'Yeshtu sheets beku anta haaki — ella photos aa sheets-alli design aagi baruttave'}</div></div>`;
-    body.innerHTML = fbar + mode + People.panel() + sheetsN + `<div class="btnrow"><button class="primary" id="up">+ Upload photos${F ? ` to ${F}` : ''}</button><button id="upDir" title="${L('Folder select maadidre adara ella photos (oLagina folders kooda) ondhe sari barutte', 'Adds every photo in a folder, with the folders inside it')}">📁 ${L('Folder upload', 'Upload folder')}</button>
+    body.innerHTML = Fill.bar() + fbar + mode + People.panel() + sheetsN + `<div class="btnrow"><button class="primary" id="up">+ Upload photos${F ? ` to ${F}` : ''}</button><button id="upDir" title="${L('Folder select maadidre adara ella photos (oLagina folders kooda) ondhe sari barutte', 'Adds every photo in a folder, with the folders inside it')}">📁 ${L('Folder upload', 'Upload folder')}</button>
       ${un ? `<button id="mkUnused">Sheets from unused (${un})</button>` : ''}<button id="remake">↻ Re-make album</button></div>
       <div class="btnrow"><button id="delSheets" class="danger">Delete all sheets</button><button id="clearLib" class="danger">Remove all photos</button></div>
       <div class="btnrow"><label>Photos / sheet <select id="per">${['auto', 1, 2, 3, 4, 5, 6, 7, 8, 9].map(v => `<option${String(v) === String(S.per) ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -580,7 +580,7 @@ function renderTabInner() {
       ${S.pick.size ? `<div class="btnrow"><span class="pickinfo">✓ ${S.pick.size} photos select aagive → right panel "Place on…" athava message</span><button id="pickClear" class="small">Clear ✓</button></div>` : ''}
       <p class="hint"><b>✓</b> = page creation-ge photos select maadi. Sheet-alli photo select maadi, illi photo click maadidre <b>replace</b> aagutte. Select illade click maadidre current sheet-ge <b>add</b> aagutte. Drag maadi sheet mele haakabahudu. Yellow = innu use aagilla.</p>
       <div class="thumbs">${live.map(p => `<div class="thumb${used.has(p.id) ? '' : ' unused'}" draggable="true" data-photo="${p.id}" title="${p.name} (${p.w}×${p.h})" style="background-image:url(${p.thumb})">${used.has(p.id) ? `<span class="n">${used.get(p.id)}</span>` : ''}<button class="x" data-delphoto="${p.id}" title="Remove this photo">×</button><button class="st${p.star ? ' on' : ''}" data-star="${p.id}" title="${L('Star = ella sheets-alli dodda jaaga', 'Star = big place on its sheet')}">★</button><span class="no">${Act.numOf(p.id)}</span><button class="pk${S.pick.has(p.id) ? ' on' : ''}" data-pick="${p.id}" title="Select for page creation">✓</button></div>`).join('')}</div>`;
-    $('#sort').value = S.sort; People.bind(body);
+    $('#sort').value = S.sort; People.bind(body); if ($('#fillUp')) $('#fillUp').onclick = () => Fill.ask();
     $('#up').onclick = () => $('#filePhotos').click(); $('#upDir').onclick = () => $('#dirPhotos').click();
     body.querySelectorAll('[data-upmode]').forEach(b => b.onclick = () => { S.upMode = b.dataset.upmode; localStorage.setItem('lokk-upmode', S.upMode); renderTab(); toast(S.upMode === 'manual' ? 'Manual: upload aada photos sheets-ge thanaagi hogalla' : 'Auto: upload aada takshana sheets ready aagutte'); });
     if ($('#doImport')) $('#doImport').onclick = () => openImport([...S.pick]);
@@ -640,10 +640,8 @@ function renderTabInner() {
     $('#applyCol').onclick = () => { snap(true); S.spreads.forEach(sp => { sp.accent = S.colorMode === 'fixed' ? S.theme : autoAccent(sp.ids); }); renderAll(); };
     body.querySelectorAll('[data-theme]').forEach(s => s.onclick = () => { S.theme = s.dataset.theme; S.colorMode = 'fixed'; renderTab(); });
     body.querySelectorAll('[data-sheetcol]').forEach(s => s.onclick = () => { const sp = curSp(); snap(true); sp.accent = s.dataset.sheetcol; renderAll(); });
-  } else if (S.tab === 'bg') {
-    body.innerHTML = Backdrop.panel(true); Backdrop.bind(body);
   } else if (S.tab === 'elements') {
-    const et = S.elTab === 'bd' ? 'bd' : 'el', seg = `<div class="seg etabs">${[['el', 'Elements'], ['bd', 'Backdrops']].map(([k, l]) => `<button class="${et === k ? 'on' : ''}" data-etab="${k}">${l}</button>`).join('')}</div>`;
+    const et = S.elTab === 'bd' ? 'bd' : 'el', seg = `<div class="seg etabs">${[['el', 'Elements'], ['bd', 'Background']].map(([k, l]) => `<button class="${et === k ? 'on' : ''}" data-etab="${k}">${l}</button>`).join('')}</div>`;
     if (et === 'bd') { body.innerHTML = seg + Backdrop.panel(); Backdrop.bind(body); }
     else {
       const all = [...S.assets.values()].filter(a => a.builtin || a.group === 'element' || a.group === 'own' || a.group === 'pack'), ek = S.elKind || '';
@@ -714,12 +712,12 @@ function replacePhoto(sp, it, pid) {
   const old = it.photo; it.photo = pid; it.px = .5; it.py = .4; it.zoom = 1; if (it.cell && sp.design !== 'pro') Smart.refit(it); else People.crop(it);
   const k = sp.ids.indexOf(old);
   if (k >= 0 && !sp.items.some(i => i !== it && i.photo === old)) sp.ids[k] = pid;
-  syncIds(sp); if (Pro.refit(sp)) { S.sel = null; drawSheet(sp); } else redrawItem(sp, it); renderTab(); renderProps(); status();
+  syncIds(sp); if (Pro.refit(sp)) { S.sel = null; drawSheet(sp); } else if (Fill.fit(sp, it)) { drawSheet(sp); drawOverlay(); } else redrawItem(sp, it); renderTab(); renderProps(); status();
 }
 /* after filling an empty place: go on to the next empty one, so photos can be clicked one after another */
 function nextEmpty(sp, it) {
   const e = sp.items.filter(i => i.kind === 'photo' && i.photo == null), to = e.find(i => it.grp && i.grp === it.grp) || e[0];
-  select(sp.sid, to ? to.id : null);
+  select(sp.sid, to ? to.id : null); if (S.tab === 'photos') renderTab();
   toast(to ? `Photo bantu · innu ${e.length} jaaga khaali, mundina photo click maadi` : 'Photo bantu', 3500);
 }
 function addPhotoToSheet(pid) {
@@ -901,7 +899,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       <h3>Add to this sheet</h3>
       <div class="btnrow"><button data-do="addtext">Text</button><button data-do="addframe">Empty photo frame</button><button data-do="addblock">Colour block</button><button data-do="addpsd">PSD file</button></div>
       <div class="btnrow"><button data-do="fitsheet">⟳ Fit layout to photos</button>${sp.items.some(i => i.fix) ? `<button data-do="unfix">${L('Decoration edit maadi', 'Edit the decoration')}</button>` : ''}</div>
-      <div class="btnrow"><button data-do="gobd">🖼 Backdrops</button></div>
+      <div class="btnrow"><button data-do="gobd">🖼 Background</button></div>
       ${pagePanel(sp)}
       <div class="kbd">Click = select · Drag = move · Corner = size · Red dot = rotate<br>Photo double-click = crop (drag photo inside, mouse wheel = zoom)<br>Delete = remove · Ctrl+D = duplicate · Arrows = nudge · Ctrl+Z = undo</div>`;
   } else if (it.kind === 'photo') {
@@ -1228,12 +1226,13 @@ main.addEventListener('pointermove', e => {
 });
 const fmtD = v => (v >= 0 ? '+' : '') + v.toFixed(2);
 function showReadout(e, text) { const r = $('#readout'); r.textContent = text; r.style.left = (e.clientX + 16) + 'px'; r.style.top = (e.clientY + 18) + 'px'; r.hidden = false; }
-const endDrag = () => { $('#readout').hidden = true; if (drag && drag.moved) { renderProps(); toast('Move aaythu — Undo (Ctrl+Z) ottidre vaapas', 1800); } drag = null; };
-main.addEventListener('pointerup', endDrag);
+const endDrag = () => { $('#readout').hidden = true; if (drag && !drag.moved && drag.ask) { const { sp, it } = drag; drag = null; return Fill.click(sp, it); } if (drag && drag.moved) { renderProps(); toast('Move aaythu — Undo (Ctrl+Z) ottidre vaapas', 1800); } drag = null; };
+main.addEventListener('pointerup', e => { if (drag && !drag.moved && drag.mode !== 'size' && drag.mode !== 'gsize' && drag.mode !== 'rot' && drag.mode !== 'grot' && !S.multi.length && drag.it.kind === 'photo' && drag.it.photo == null) drag.ask = true; endDrag(); });
 main.addEventListener('pointercancel', endDrag);
 main.addEventListener('dblclick', e => {
   const g = hitItem(e); if (!g) return;
   const sp = spBySid(g.closest('svg').dataset.sid), it = sp.items.find(i => i.id === g.dataset.id);
+  if (it.kind === 'photo' && it.photo == null) return Fill.ask();   // an empty place: straight to the files
   if (it.kind === 'photo') { S.crop = !S.crop; drawOverlay(); renderProps(); toast(S.crop ? L('Crop: side / corner eLedre cut aagutte, photo drag = move, wheel = zoom. Enter = done', 'Crop: pull a side or corner to cut, drag the photo to move it, wheel to zoom. Enter when done') : 'Crop mode off'); }
   if (it.kind === 'text') { const ta = $('#props textarea'); if (ta) { ta.focus(); ta.select(); } }
 });
@@ -1393,6 +1392,7 @@ function initTop() {
     const ids = await addFiles(f, { noSheets: true });
     if (ids.length && it && it.kind === 'photo') replacePhoto(sp, it, ids[0]);
   };
+  $('#fileFill').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await Fill.files(f); };
   $('#dirPhotos').onchange = async e => {   // a whole folder, in the order of its folders and names
     const f = inOrder(e.target.files).filter(isPic); e.target.value = ''; if (!f.length) return toast(L('Aa folder-alli JPG / PNG photos illa', 'There are no JPG / PNG photos in that folder'), 5000);
     await addFiles(f, S.fview ? { folder: S.fview } : {});

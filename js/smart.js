@@ -96,7 +96,8 @@ const Smart = (() => {
   }
 
   function build({ list, W, H, v = 0, idx = 0, hero = null, sp = null, skin = null, only = '' }) {   // skin = always this background; only = 'L' / 'R': fill just that page
-    const q = Math.abs(v), look = skin != null ? skin : sp ? (sp.look ?? (sp.look = idx)) : idx, L = window.PM2_LOOKS || [], [, bd, tone, corner = [], line] = L.length ? L[skin != null ? skin : (look * 13 + Math.floor(q / 6)) % L.length] : [];
+    const own = Array.isArray(skin) ? skin : null; if (own) skin = own[5] || 0;   // a background given as it is
+    const q = Math.abs(v), look = skin != null ? skin : sp ? (sp.look ?? (sp.look = idx)) : idx, L = window.PM2_LOOKS || [], [, bd, tone, corner = [], line] = own || (L.length ? L[skin != null ? skin : (look * 13 + Math.floor(q / 6)) % L.length] : []);
     const c = (window.PM2_INK || {})[tone] || tone || '#55524d', half = W / 2;
     /* a layout you added by hand keeps its page: the smart part takes the other page */
     const mine = sp ? sp.items.filter(i => i.user && i.kind === 'photo') : [], onL = mine.some(i => i.x + i.w / 2 < half), onR = mine.some(i => i.x + i.w / 2 >= half), side = only || (onL && !onR ? 'R' : onR && !onL ? 'L' : '');

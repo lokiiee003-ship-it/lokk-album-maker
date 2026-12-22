@@ -162,8 +162,8 @@ const OWN_ELEMENTS = (() => {
 const Backdrop = (() => {
   const area = a => { const { W, H } = S.size; return a === 'L' ? { x: 0, y: 0, w: W / 2, h: H } : a === 'R' ? { x: W / 2, y: 0, w: W / 2, h: H } : { x: 0, y: 0, w: W, h: H }; };
   const mine = () => [...S.assets.values()].filter(a => a.group === 'bdpack'), ups = () => [...S.assets.values()].filter(a => a.group === 'mybd');
-  function panel(tab) {   // tab = the Background tab: starts with the backgrounds of the new sheets
-    const ar = S.bdArea || 'F', up = ups(), k = S.bdKind === 'my' && !up.length ? 'sheet' : S.bdKind ?? (tab ? 'sheet' : ''), { W, H } = S.size, r = area(ar), ratio = r.w / r.h, own = mine();
+  function panel() {
+    const ar = S.bdArea || 'F', up = ups(), k = S.bdKind === 'my' && !up.length ? '' : S.bdKind || '', { W, H } = S.size, r = area(ar), ratio = r.w / r.h, own = mine();
     const kinds = [['sheet', '✨ New sheets', NewSheets.backs.filter(b => b[ar]).length], ...(up.length ? [['my', L('Nanna backgrounds', 'My backgrounds'), up.length]] : []), ...BACKDROPS.KINDS.map(([v, kn, en]) => [v, L(kn, en), v ? BACKDROPS.list.filter(b => b.kind === v).length : BACKDROPS.list.length]), ...(own.length ? [['mine', L('Photo backdrops', 'Photo backdrops'), own.length]] : [])];
     const sp = curSp(), has = sp && sp.items.some(i => i.bdrop);
     const cards = k === 'sheet' ? NewSheets.backs.map((b, i) => !b[ar] ? '' : `<button class="bdc" data-bdsheet="${i}" title="${b.name}"><span class="bkp" data-bkp="${i}" style="aspect-ratio:${ratio}"></span><i>${b.name}</i></button>`)
