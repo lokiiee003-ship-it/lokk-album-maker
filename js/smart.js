@@ -82,11 +82,11 @@ const Smart = (() => {
   const deco = o => ({ id: uid(), kind: 'art', rot: 0, opacity: 1, tint: null, flip: false, fix: true, ...o });
 
   const element = (into, id, x, y, sz, right, low) => { const a = S.assets.get(id); if (!a) return; const k = sz / Math.max(a.w, a.h), w = a.w * k, h = a.h * k; into.push(deco({ asset: id, x: right ? x - w : x, y: low ? y - h : y, w, h, flip: !!right })); };
-  function titleIn(o, { W, H, corner, line, c, words, under, top }) {
+  function titleIn(o, { W, H, corner, line, c, words, under, top, leaf = .42 }) {
     const el = (...a) => element(under, ...a);
     /* title place: flower in two corners, words in the middle, a line below */
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2, sm = Math.min(o.w, o.h), fl = corner[0] || 'pk_el53', fl2 = corner[1] || fl;
-    el(fl, o.x, o.y, sm * .42, false, false); el(fl2, o.x + o.w, o.y + o.h, sm * .42, true, true);
+    el(fl, o.x, o.y, sm * leaf, false, false); el(fl2, o.x + o.w, o.y + o.h, sm * leaf, true, true);
     const [a, b] = words, room = o.w * .8;
     const one = makeText('script', cx, 0, H, a); Object.assign(one, { color: c, size: Math.min(H * .1, o.h * .3) }); fitText(one); if (one.w > room) { one.size *= room / one.w; fitText(one); }
     const two = makeText('modern', cx, 0, H, b); Object.assign(two, { color: c, size: Math.max(H * .011, one.size * .2), weight: 400, spacing: .2, upper: true }); fitText(two); if (two.w > room) { two.size *= room / two.w; fitText(two); }

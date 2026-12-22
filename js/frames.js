@@ -124,7 +124,7 @@ const Frames = (() => {
     return g === Infinity ? 0 : Math.max(0, g);
   }
   function space(sp, it, want) {
-    const l = local(of(sp, it)), B = l.box, now = gapOf(l.parts), d = Math.max(-now, want - now), small = Math.min(...l.parts.filter(p => solid(p.o)).map(p => Math.min(p.o.w, p.o.h)));
+    const l = local(of(sp, it).filter(i => !i.cov)), B = l.box, now = gapOf(l.parts), d = Math.max(-now, want - now), small = Math.min(...l.parts.filter(p => solid(p.o)).map(p => Math.min(p.o.w, p.o.h)));
     if (!isFinite(small) || B.w - d <= 0 || B.h - d <= 0 || small - d < .3) return false;
     const kx = B.w / (B.w - d), ky = B.h / (B.h - d), X = v => B.x + (v - B.x - d / 2) * kx, Y = v => B.y + (v - B.y - d / 2) * ky;
     for (const { i, o } of l.parts) {
@@ -164,7 +164,7 @@ const Frames = (() => {
   }
   document.addEventListener('input', e => {
     const t = e.target; if (t.hasAttribute('data-glock')) { S.glock = t.checked; return; }
-    if (t.hasAttribute && t.hasAttribute('data-gsp')) { const sp = curSp(), it = selItem(); if (!it || !it.grp || !(+t.value >= 0)) return; snap(); space(sp, it, +t.value); drawSheet(sp);
+    if (t.hasAttribute && t.hasAttribute('data-gsp')) { const sp = curSp(), it = selItem(); if (!it || !it.grp || !(+t.value >= 0)) return; snap(); space(sp, it, +t.value); Cover.sync(sp, it); drawSheet(sp);
       const n = r3(gapOf(local(of(sp, it)).parts)); document.querySelectorAll('[data-gsp]').forEach(o => { if (o !== t) o.value = n; }); const bx = local(of(sp, it)).box; document.querySelectorAll('[data-gk]').forEach(o => { o.value = r3(bx[o.dataset.gk]); }); return; }
     const g = t.dataset && t.dataset.gk, sp = curSp(), it = selItem(); if (!g || !it || !it.grp || !(+t.value >= .1)) return;
     snap(); const b = local(of(sp, it)).box, k = +t.value / b[g]; resize(sp, it, g === 'w' || S.glock ? k : 1, g === 'h' || S.glock ? k : 1); drawSheet(sp);
@@ -233,8 +233,8 @@ const Frames = (() => {
   }
   function addSet(k) {
     let sp = curSp(); snap(true); if (!sp) { sp = { sid: uid(), ids: [], design: 'blank', v: 0, accent: S.theme, bg: '#ffffff', items: [] }; S.spreads.push(sp); }
-    const old = selItem(), pick = [...S.pick].filter(id => S.photos[id] && !S.photos[id].removed), grp = 'g' + uid(), cells = cellsOf(k); let ids = pick, at = sp.items.length;
-    if (old && old.bset != null) { const ms = of(sp, old); at = sp.items.indexOf(ms[0]); ids = [...ms.filter(i => i.kind === 'photo' && i.photo != null).map(i => i.photo), ...pick]; sp.items = sp.items.filter(i => !ms.includes(i) && !(i.tgrp === old.grp && i.text === i.t0)); }
+    const old = selItem(), pick = [...S.pick].filter(id => S.photos[id] && !S.photos[id].removed), grp = 'g' + uid(), cells = cellsOf(k); let cv = null, ids = pick, at = sp.items.length;
+    if (old && old.bset != null) { const ms = of(sp, old); at = sp.items.indexOf(ms[0]); ids = [...ms.filter(i => i.kind === 'photo' && i.photo != null).map(i => i.photo), ...pick]; cv = ms.find(i => i.cov); sp.items = sp.items.filter(i => !ms.includes(i) && !(i.tgrp === old.grp && i.text === i.t0)); }
     else if (!pick.length && old && old.kind === 'photo' && !old.grp && old.photo != null) { ids = [old.photo]; sp.items.splice(sp.items.indexOf(old), 1); at = sp.items.length; }
     const o = { grp, user: true, box: true, bset: k }, H = S.size.H, tilt = c => c.rot ? { rot: c.rot, rot0: c.rot } : {};
     const make = c => c.text ? (() => { const t = makeText(c.preset || 'script', c.cx, c.y, H, c.text); Object.assign(t, { size: c.size, user: true, tgrp: grp, t0: c.text }, c.color ? { color: c.color } : {}); fitText(t); t.x = c.cx - t.w / 2; return t; })()
@@ -247,7 +247,7 @@ const Frames = (() => {
       if (!use.length) return; let b = 0, d = 1e9; use.forEach((id, q) => { const e = (j === 0 && id === hero ? -9 : 0) + Math.abs(Math.log(c.w / c.h / S.photos[id].ar)) + q * .01; if (e < d) { d = e; b = q; } }); c.photo = use.splice(b, 1)[0]; People.crop(c);
     });
     ids.filter(id => !left.includes(id)).forEach(id => S.pick.delete(id));
-    sp.items.splice(at < 0 ? sp.items.length : at, 0, ...items); S.cur = sp.sid; S.sel = (P.find(i => i.photo == null) || P[0]).id; S.multi = []; S.crop = false; syncIds(sp); renderAll();
+    sp.items.splice(at < 0 ? sp.items.length : at, 0, ...items); if (cv) Cover.set(sp, { list: items.filter(i => i.grp), grp }, cv.cv); S.cur = sp.sid; S.sel = (P.find(i => i.photo == null) || P[0]).id; S.multi = []; S.crop = false; syncIds(sp); renderAll();
     const e = P.filter(i => i.photo == null).length; toast(`"${L(SETS[k][0], SETS[k][1])}" ${L('bantu', 'added')}` + (e ? ` · ${e} ${L('box khaali: Photos tab-alli photo click maadi', 'empty: click photos in the Photos tab')}` : ''), 5000, true); return P.length;
   }
   function setOpt(k, v) {
@@ -303,6 +303,7 @@ const Frames = (() => {
   function action(d) {
     const sp = curSp(), it = selItem(), ms = of(sp, it); if (!ms.length) return;
     snap(true);
+    if (d === 'free') { const c = ms.find(i => i.cov); if (c) c.cov = ms.filter(i => i !== c).map(i => i.id); }
     if (d === 'small' || d === 'big') resize(sp, it, d === 'big' ? 1.08 : 1 / 1.08);
     if (d === 'fit' && !fit(sp, it)) toast(L('Modalu photo haaki', 'Add a photo first'));
     if (PB[d]) fill(sp, it, pageBox(d));

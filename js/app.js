@@ -281,6 +281,7 @@ function build(sp, idx = S.spreads.indexOf(sp)) {
   ph.forEach(i => People.crop(i));
   sp.bg = out.bg; sp.items = [...out.items, ...sp.items.filter(i => i.user)];   // text / elements you added stay
 }
+build = (base => function (sp, idx) { base(sp, idx); Cover.again(sp); })(build);   // covers put on its pages stay
 /* ---------- page mode: left page and right page designed separately ---------- */
 const PSTYLES = {
   box: { name: '▢ Box', shape: 'rect', border: .01, shadow: .006 },
@@ -845,6 +846,7 @@ function renderProps() {
       drawSheet(sp); drawOverlay();
     });
   }
+  { const at = el.querySelector('#boxDock'), cv = Cover.panel(sp); if (cv) el.querySelector('.pnav') ? el.querySelector('.pnav').insertAdjacentHTML('afterend', cv) : at ? at.insertAdjacentHTML('beforebegin', cv) : el.insertAdjacentHTML('beforeend', cv); }
   const bdk = el.querySelector('#boxDock'); if (bdk) bdk.ontoggle = () => { S.boxOpen = bdk.open; };
   Frames.bind(el); const pb = el.querySelector('#pageBox'); if (pb) pb.ontoggle = () => { S.pageOpen = pb.open; };
 }
@@ -1086,7 +1088,7 @@ main.addEventListener('click', e => {
     refit(sp, i); build(sp, i); S.sel = null; renderAll();
   } else if (a === 'up' && i > 0) { S.spreads.splice(i, 1); S.spreads.splice(i - 1, 0, sp); renderAll(); }
   else if (a === 'down' && i < S.spreads.length - 1) { S.spreads.splice(i, 1); S.spreads.splice(i + 1, 0, sp); renderAll(); }
-  else if (a === 'dup') { const c = JSON.parse(JSON.stringify(sp)); c.sid = uid(); c.items.forEach(x => x.id = uid()); S.spreads.splice(i + 1, 0, c); renderAll(); }
+  else if (a === 'dup') { const c = JSON.parse(JSON.stringify(sp)); c.sid = uid(); { const n = {}; c.items.forEach(x => { n[x.id] = uid(); }); c.items.forEach(x => { x.id = n[x.id]; if (x.cov) x.cov = x.cov.map(q => n[q] || q); }); } S.spreads.splice(i + 1, 0, c); renderAll(); }
   else if (a === 'new') { const c = { sid: uid(), ids: [], design: 'blank', v: 0, accent: sp.accent, bg: '#ffffff', items: [] }; S.spreads.splice(i + 1, 0, c); S.cur = c.sid; S.sel = null; renderAll(); toast('Blank sheet ready — photos, text, elements add maadi'); }
   else if (a === 'del') { S.spreads.splice(i, 1); S.cur = (S.spreads[i] || S.spreads[i - 1] || {}).sid || null; S.sel = null; renderAll(); toast(`Sheet ${i + 1} delete aaythu`, 6000, true); }
   renderProps(); status();

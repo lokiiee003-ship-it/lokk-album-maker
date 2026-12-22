@@ -162,6 +162,6 @@ DESIGNS.pro = { name: '★ Pro album (full page)', exact: true, build: Pro.build
    (Every background is still in Elements → Backdrops.) */
 (() => {
   const PREMIUM = new Set('pm2_sagemistarch pm2_warmglowarch pm_ivorysilk pm_marblecentre pm_wineroses pm_blushgallery pm_babycapsules pm_templegold pm_marigoldhaldi pm_lilacdream pm_gardensage'.split(' '));
-  for (const k in DESIGNS) if (DESIGNS[k].premium && !PREMIUM.has(k) && !k.startsWith('pm3_')) DESIGNS[k].hidden = true;
-  'quad babysoft festival corporate scrapbook vintage pastel monogrid portrait poster classic duo elegant annivers landscape vibrant royal night block mosaic clean gridclean collage2 idsheet travel mehendi rounded'.split(' ').forEach(k => { DESIGNS[k].hidden = true; });
+  for (const k in DESIGNS) if (DESIGNS[k].premium && !PREMIUM.has(k) && !/^pm[34]_/.test(k)) DESIGNS[k].hidden = true;
+  'quad babysoft festival corporate scrapbook vintage pastel monogrid portrait poster classic duo elegant annivers landscape vibrant royal night block mosaic clean gridclean collage2 idsheet travel mehendi rounded tight hero fade polaroid'.split(' ').forEach(k => { DESIGNS[k].hidden = true; });
 })();

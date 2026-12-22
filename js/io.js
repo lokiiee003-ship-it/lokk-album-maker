@@ -88,7 +88,7 @@ const IO = (() => {
   }
 
   const layerName = it => it.kind === 'photo' ? (it.photo != null ? 'Photo - ' + S.photos[it.photo].name : 'Photo slot')
-    : it.kind === 'text' ? 'Text - ' + it.text.replace(/\n/g, ' ').slice(0, 40) : it.kind === 'art' ? (it.bdrop ? 'Backdrop - ' : 'Element - ') + (artOf(it)?.name || '') : 'Colour block';
+    : it.kind === 'text' ? 'Text - ' + it.text.replace(/\n/g, ' ').slice(0, 40) : it.kind === 'art' ? (it.bdrop ? 'Backdrop - ' : 'Element - ') + (artOf(it)?.name || '') : it.cov ? 'Cover' : 'Colour block';
 
   /* Layered PSD: background + one layer per photo, block, element and text. */
   async function exportPSD(i) {

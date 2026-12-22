@@ -51,13 +51,18 @@ const Render = (() => {
   const drawn = it => !!(it.shape && (it.shape.startsWith('p:') || PATHS[it.shape])) && !it.mask;
   const border = it => drawn(it) ? 0 : Math.max(0, Math.min(it.border || 0, it.w / 3, it.h / 3)), pen = it => drawn(it) ? Math.max(0, it.border || 0) : 0;
 
+  /* a colour block with a line around it: the line is on the outside, then a little space, then the colour */
+  const edge = it => it.line ? Math.min(it.w / 3, it.h / 3, it.line + (it.lgap || 0)) : 0;
+
   /* ---------- SVG ---------- */
   function svgItem(sp, it, pre) {
     const id = pre + it.id, w = it.w, h = it.h;
     const gf = it.kind !== 'photo' && typeof Grade !== 'undefined' && Grade.svgOn(sp) ? ` filter="url(#${pre}gr)"` : '';
     let s = `<g data-id="${it.id}"${gf} transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}" opacity="${it.opacity ?? 1}"${it.fix ? ' pointer-events="none"' : ''}>`;
     if (it.kind === 'block') {
-      s += `<path d="${shapePath(it.shape || 'rect', w, h)}" fill="${col(it.color, sp)}"/>`;
+      const q = edge(it), z = it.line ? it.line / 2 : 0;
+      if (z) s += `<rect width="${w}" height="${h}" fill="transparent"/><path d="${shapePath(it.shape || 'rect', w - 2 * z, h - 2 * z, z, z)}" fill="none" stroke="${col(it.lineColor || it.color, sp)}" stroke-width="${it.line}"/>`;
+      s += `<path d="${shapePath(it.shape || 'rect', w - 2 * q, h - 2 * q, q, q)}" fill="${col(it.color, sp)}"/>`;
     } else if (it.kind === 'photo') {
       const b = border(it), outer = shapePath(it.shape, w, h), inner = b ? shapePath(it.shape, w - 2 * b, h - 2 * b, b, b) : outer;
       if (it.shadow) s += `<filter id="${id}s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${it.shadow}"/></filter>
@@ -140,7 +145,9 @@ const Render = (() => {
     if (it.rot) { ctx.translate(w / 2, h / 2); ctx.rotate(it.rot * Math.PI / 180); ctx.translate(-w / 2, -h / 2); }
     ctx.globalAlpha = it.opacity ?? 1;
     if (it.kind === 'block') {
-      ctx.fillStyle = col(it.color, sp); ctx.fill(new Path2D(shapePath(it.shape || 'rect', w, h)));
+      const q = edge(it) * k, z = it.line ? it.line * k / 2 : 0;
+      if (z) { ctx.strokeStyle = col(it.lineColor || it.color, sp); ctx.lineWidth = 2 * z; ctx.stroke(new Path2D(shapePath(it.shape || 'rect', w - 2 * z, h - 2 * z, z, z))); }
+      ctx.fillStyle = col(it.color, sp); ctx.fill(new Path2D(shapePath(it.shape || 'rect', w - 2 * q, h - 2 * q, q, q)));
     } else if (it.kind === 'photo') {
       const b = border(it) * k, outer = new Path2D(shapePath(it.shape, w, h));
       const inner = b ? new Path2D(shapePath(it.shape, w - 2 * b, h - 2 * b, b, b)) : outer;
