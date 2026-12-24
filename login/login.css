@@ -3,7 +3,7 @@
   background: radial-gradient(70% 80% at 32% 46%, #7a1520 0, #3d0a11 38%, #14090b 72%, #0b0a0b 100%); }
 #gate[hidden] { display: none; }
 #gate * { box-sizing: border-box; }
-.g-wrap { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 350px; align-items: center; gap: 24px; padding: 28px clamp(20px, 6vw, 96px) 28px 0; }
+.g-wrap { overflow: clip; min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 350px; align-items: center; gap: 24px; padding: 28px clamp(20px, 6vw, 96px) 28px 0; }
 .g-brand { position: absolute; left: clamp(20px, 3vw, 44px); top: 26px; font-size: 16px; font-weight: 600; z-index: 3; }
 .g-brand b { background: #e11d2e; padding: 3px 9px; margin-right: 7px; border-radius: 3px; }
 .g-lang { position: absolute; right: clamp(20px, 3vw, 44px); top: 22px; z-index: 3; display: flex; gap: 4px; }
