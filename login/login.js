@@ -1,0 +1,187 @@
+/* Accounts. Nobody gets into the album maker on the website without logging in.
+   Accounts live on the account server (Supabase); albums and photos stay in this browser, apart for every account. */
+const Gate = (() => {
+  const C = window.LOGIN, KEY = 'lokk-login', FIRST = 'lokk-first', DAY = 864e5, L0 = () => localStorage.getItem('lokk-lang') === 'en', T = (k, e) => L0() ? e : k;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const free = location.protocol === 'file:' || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]nologin/.test(location.search));   // the copy on your own computer
+  let me = null; try { me = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none */ } if (!me || !me.id || !me.refresh) me = null;
+  const keep = () => me ? localStorage.setItem(KEY, JSON.stringify(me)) : localStorage.removeItem(KEY);
+  /* the first account of this browser keeps the albums that were made here before there were accounts */
+  const uid = !free && me ? me.id : '', suffix = !uid || localStorage.getItem(FIRST) === uid ? '' : '-' + uid;
+
+  /* ---------- account server ---------- */
+  class Err extends Error { constructor(code, status) { super(code); this.code = code; this.status = status; } }
+  async function call(path, { body, token, method } = {}) {
+    let r; try { r = await fetch(C.url + path, { method: method || (body ? 'POST' : 'GET'), headers: { apikey: C.key, ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); } catch (e) { throw new Err('offline', 0); }
+    const j = await r.json().catch(() => null); if (!r.ok) throw new Err((j && (j.error_code || j.code || j.msg || j.message)) || 'error', r.status); return j;
+  }
+  const take = j => { me = { ...(me && me.id === j.user.id ? me : {}), id: j.user.id, email: j.user.email, access: j.access_token, refresh: j.refresh_token, till: Date.now() + (j.expires_in - 60) * 1000 }; };
+  let renewing = null;
+  const token = async () => {
+    if (Date.now() < me.till) return me.access;
+    return renewing || (renewing = (async () => {
+      try { const now = JSON.parse(localStorage.getItem(KEY) || 'null'); if (now && now.id === me.id && now.refresh !== me.refresh) Object.assign(me, now);   // another tab has done it
+        if (Date.now() >= me.till) { take(await call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: me.refresh } })); keep(); } return me.access;
+      } finally { renewing = null; }
+    })());
+  };
+  const rpc = async (fn, args = {}) => call('/rest/v1/rpc/' + fn, { body: args, token: await token() });
+  /* is the account still good? */
+  async function check() { const p = await rpc('album_hello'); if (!p || p.blocked) throw new Err('blocked', 403); Object.assign(me, { name: p.name, role: p.role, ok: Date.now(), charging: p.charging, till2: p.till, plans: p.plans || [] }); keep(); if (!p.open) throw new Err('unpaid', 402); }
+  const lapsed = () => me.charging && me.role !== 'owner' && Date.now() > Date.parse(me.till2);
+  const pay = async b => call('/functions/v1/album-pay', { body: b, token: await token() });
+  function out(msg) { if (msg) sessionStorage.setItem('lokk-msg', msg); me = null; keep(); location.reload(); }
+  async function logout() { try { await Project.save(); } catch (e) { /* nothing open */ } try { await call('/auth/v1/logout?scope=local', { body: {}, token: await token() }); } catch (e) { /* offline */ } out(); }
+
+  /* ---------- words ---------- */
+  const say = e => ({
+    offline: T('Internet illa athava server sigta illa. Swalpa hottu bittu matte try maadi.', 'No internet, or the server does not answer. Try again in a moment.'),
+    invalid_credentials: T('Gmail athava password tappagide.', 'The Gmail or the password is not right.'),
+    user_already_exists: T('Ee Gmail-ge account aagle ide. Log in maadi.', 'This Gmail already has an account. Log in.'),
+    email_exists: T('Ee Gmail-ge account aagle ide. Log in maadi.', 'This Gmail already has an account. Log in.'),
+    email_not_confirmed: T('Nimma Gmail-ge bandiro link click maadi, aamele log in maadi.', 'Open the link sent to your Gmail, then log in.'),
+    weak_password: T('Password innu strong irali: 8 aksharakkinta jaasti, letters + numbers.', 'Use a stronger password: 8 or more characters, letters and numbers.'),
+    same_password: T('Hale password-e haakidira. Bere password haaki.', 'That is the old password. Choose another one.'),
+    email_address_invalid: T('Gmail sariyaagi haaki.', 'Check the Gmail address.'),
+    pay_off: T('Payment innu shuru aagilla. LOKK DIGITAL-ge contact maadi.', 'Payment is not open yet. Contact LOKK DIGITAL.'),
+    pay_down: T('Payment server eega sigta illa. Swalpa hottu bittu try maadi.', 'The payment service does not answer. Try again in a moment.'),
+    captcha_failed: T('"Naanu manushya" check matte maadi.', 'Please do the human check again.'),
+    blocked: T('Ee account nillisalaagide. LOKK DIGITAL-ge contact maadi.', 'This account has been stopped. Contact LOKK DIGITAL.'),
+  }[e.code] || (e.status === 429 ? T('Tumba sari try maadidira. Swalpa hottu bittu try maadi.', 'Too many tries. Wait a little and try again.') : T('Yeno tondare aaythu. Matte try maadi.', 'Something went wrong. Try again.')) + (e.status && e.status !== 429 ? ` (${e.status})` : ''));
+
+  /* ---------- the page ---------- */
+  let el = null, book = null, mode = localStorage.getItem('lokk-known') ? 'in' : 'up', note = ['', ''];
+  function page() {
+    if (!el) { el = document.createElement('div'); el.id = 'gate'; document.body.append(el); document.title = 'LOKK Album Maker · Login'; document.body.classList.add('g-locked');
+      el.innerHTML = '<div class="g-brand"><b>LOKK</b>Album Maker</div><div class="g-lang" role="group" aria-label="Language"></div><div class="g-wrap"><div class="g-stage" aria-hidden="true"></div><form class="g-card" novalidate></form></div>';
+      book = LoginBook(el.querySelector('.g-stage')); el.querySelector('form').addEventListener('submit', send); el.addEventListener('click', tap); for (const k of ['keydown', 'keyup', 'paste', 'drop']) el.addEventListener(k, e => e.stopPropagation()); }
+    el.querySelector('.g-lang').innerHTML = [['en', 'English'], ['kn', 'Kanglish']].map(([k, n]) => `<button type="button" data-gl="${k}" class="${(k === 'en') === L0() ? 'on' : ''}">${n}</button>`).join('');
+    const f = el.querySelector('form'), old = Object.fromEntries(new FormData(f)), up = mode === 'up', set = mode === 'new', ask = mode === 'forgot';
+    const pw = (n, l, ac) => `<label>${l}<span class="g-pw"><input name="${n}" type="password" autocomplete="${ac}" maxlength="72"><button type="button" data-g="eye">${T('Torsu', 'Show')}</button></span></label>`;
+    f.innerHTML = `<h2>${up ? T('Hosa account maadi', 'Create your account') : set ? T('Hosa password haaki', 'Set a new password') : ask ? T('Password maretira?', 'Forgot your password?') : T('Log in maadi', 'Log in')}</h2>
+      <p>${up ? T('Nimma photos-inda album design maadoke shuru maadi.', 'Start designing albums with your photos.') : set ? T('Mundina sari ee password use maadi.', 'You will use this password from now on.') : ask ? C.mail ? T('Nimma Gmail haaki, hosa password maado link kaListivi.', 'Enter your Gmail and we will send a link to set a new one.') : T('LOKK DIGITAL-ge contact maadi, avaru nimma account sari maadi kodtaare.', 'Contact LOKK DIGITAL and they will help with your account.') : T('Nimma albums nimage kaaytive.', 'Your albums are waiting for you.')}</p>
+      <div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
+      ${up ? `<label>${T('Hesaru', 'Name')}<input name="name" autocomplete="name" maxlength="60"></label>` : ''}
+      ${set || (ask && !C.mail) ? '' : '<label>Gmail<input name="email" type="email" inputmode="email" autocomplete="username" maxlength="120" placeholder="name@gmail.com"></label>'}
+      ${ask ? '' : pw('pass', up || set ? T('Password (8+ letters mattu numbers)', 'Password (8+ letters and numbers)') : 'Password', up || set ? 'new-password' : 'current-password')}
+      <input class="g-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">${ask && !C.mail || set || !C.human ? '' : '<div class="g-human"></div>'}
+      ${ask && !C.mail ? '' : `<button class="g-go">${up ? T('Account maadi', 'Create account') : set ? T('Password save maadi', 'Save password') : ask ? T('Link kaLsi', 'Send link') : 'Log in'}</button>`}
+      ${set ? '' : `<div class="g-foot"><button type="button" class="g-link" data-g="${up || ask ? 'in' : 'up'}">${up ? T('Account ide? Log in maadi', 'Have an account? Log in') : ask ? T('Log in-ge vaapas', 'Back to log in') : T('Hosa account maadi', 'Create an account')}</button>${up || ask ? '' : `<button type="button" class="g-link" data-g="forgot">${T('Password maretira?', 'Forgot password?')}</button>`}</div>`}
+      <p class="g-safe">${T('Nimma photos nimma computer-alle irutte. Website-ge upload aagalla, bereyavarige kaaNalla.', 'Your photos stay on your computer. They are not uploaded, and nobody else can see them.')}</p>`;
+    for (const k in old) if (f[k]) f[k].value = old[k];
+    captcha();
+  }
+  const rs = p => '₹' + (p / 100).toLocaleString('en-IN');
+  function shop() {   // logged in, but the time is over
+    mode = 'pay'; page(); const f = el.querySelector('form'), plans = me.plans || [];
+    f.innerHTML = `<h2>${T('Plan select maadi', 'Choose a plan')}</h2><p>${T('Nimma albums haage safe aagive. Pay maadidmele matte open aagutte.', 'Your albums are safe. They open again after payment.')}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
+      ${plans.map(p => `<button type="button" class="g-plan" data-g="buy" data-plan="${p.id}"><span>${p.id === 'year' ? T('1 varsha', '1 year') : T('30 dina', '30 days')}</span><b>${rs(p.paise)}</b></button>`).join('')}
+      <p>${T('UPI, card, net banking. Pay maadodu Razorpay page-alli. Automatic aagi duddu cut aagalla.', 'UPI, card or net banking on the Razorpay page. Nothing is charged automatically later.')}</p>
+      <div class="g-foot"><button type="button" class="g-link" data-g="paid">${lapsed() ? T('Pay maadidini, check maadi', 'I have paid, check now') : T('Album-ge vaapas', 'Back to the album')}</button><button type="button" class="g-link" data-g="out">Log out</button></div>`;
+  }
+  async function shopTap(b) {
+    if (b.dataset.g === 'out') return logout(); b.disabled = true; tell('');
+    try {
+      if (b.dataset.g === 'buy') { location.href = (await pay({ do: 'buy', plan: b.dataset.plan, back: home() })).url; return; }
+      await pay({ do: 'check' }).catch(x => { if (x.code !== 'pay_off') throw x; }); await check(); return enter();
+    } catch (x) { tell(x.code === 'unpaid' ? T('Payment innu bandilla. Duddu cut aagidre 1-2 nimisha bittu matte check maadi.', 'The payment has not arrived. If money was taken, check again in a minute or two.') : say(x)); }
+    b.disabled = false;
+  }
+  function tell(m, ok) { note = [m, ok ? ' ok' : '']; const b = el.querySelector('.g-msg'); b.className = 'g-msg' + note[1]; b.textContent = m; }
+  /* human check (Cloudflare Turnstile), used when C.human holds its public key; the account server refuses logins without it */
+  let human = '';
+  function captcha() {
+    const d = el && el.querySelector('.g-human'); human = ''; if (!d) return;
+    if (!window.turnstile) { if (!document.querySelector('#tsjs')) { const s = document.createElement('script'); s.id = 'tsjs'; s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.onload = captcha; document.head.append(s); } return; }
+    d.innerHTML = ''; window.turnstile.render(d, { sitekey: C.human, theme: 'light', size: 'flexible', callback: t => { human = t; }, 'expired-callback': () => { human = ''; } });
+  }
+  function tap(e) {
+    const b = e.target.closest('[data-g],[data-gl]'); if (!b) return;
+    if (b.dataset.gl) { localStorage.setItem('lokk-lang', b.dataset.gl); note = ['', '']; return mode === 'pay' ? shop() : page(); }
+    if (['buy', 'paid', 'out'].includes(b.dataset.g)) return shopTap(b);
+    if (b.dataset.g === 'eye') { const i = b.previousElementSibling, s = i.type === 'password'; i.type = s ? 'text' : 'password'; b.textContent = s ? T('Mucchu', 'Hide') : T('Torsu', 'Show'); return; }
+    mode = b.dataset.g; note = ['', '']; page(); const i = el.querySelector('form input'); if (i) i.focus();
+  }
+  async function send(e) {
+    e.preventDefault(); const f = e.target, v = n => (f[n] ? f[n].value : ''), email = v('email').trim().toLowerCase(), pass = v('pass'), name = v('name').trim(), go = f.querySelector('.g-go'); if (go.disabled) return;
+    const bad = (n, m) => { tell(m); f[n].focus(); };
+    if (mode === 'up' && name.length < 2) return bad('name', T('Nimma hesaru haaki.', 'Enter your name.'));
+    if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) return bad('email', T('Gmail sariyaagi haaki.', 'Check the Gmail address.'));
+    if (mode === 'up' && !/@(gmail|googlemail)\.com$/.test(email)) return bad('email', T('Gmail address beku (name@gmail.com).', 'Use a Gmail address (name@gmail.com).'));
+    if ((mode === 'up' || mode === 'new') && (pass.length < 8 || !/[a-z]/i.test(pass) || !/\d/.test(pass))) return bad('pass', T('Password 8 aksharakkinta jaasti, letters + numbers irali.', 'Use 8 or more characters, with letters and numbers.'));
+    if (mode === 'in' && !pass) return bad('pass', T('Password haaki.', 'Enter your password.'));
+    if (v('website')) return;   // only a bot fills this in
+    if (C.human && mode !== 'new' && !human) return tell(T('"Naanu manushya" check mugiyali, aamele otti.', 'Wait for the human check to finish.'));
+    const sec = human ? { gotrue_meta_security: { captcha_token: human } } : {};
+    go.disabled = true; tell('');
+    try {
+      if (mode === 'forgot') { await call('/auth/v1/recover?redirect_to=' + encodeURIComponent(home()), { body: { email, ...sec } }); mode = 'in'; note = [T('Link kaLisidivi. Nimma Gmail nodi.', 'Link sent. Check your Gmail.'), ' ok']; return page(); }
+      if (mode === 'new') { await call('/auth/v1/user', { method: 'PUT', body: { password: pass }, token: await token() }); await check(); return enter(); }
+      const j = mode === 'up' ? await call('/auth/v1/signup?redirect_to=' + encodeURIComponent(home()), { body: { email, password: pass, data: { name }, ...sec } }) : await call('/auth/v1/token?grant_type=password', { body: { email, password: pass, ...sec } });
+      if (!j.access_token) { if (j.identities && !j.identities.length) throw new Err('user_already_exists', 400); mode = 'in'; note = [T('Account ready. Nimma Gmail-ge bandiro link click maadi, aamele log in maadi.', 'Almost done. Open the link sent to your Gmail, then log in.'), ' ok']; return page(); }
+      me = null; take(j); await check(); enter();
+    } catch (x) { if (x.code === 'unpaid') return known(), shop(); captcha(); if (mode !== 'new') me = null; tell(say(x)); } finally { go.disabled = false; }
+  }
+  const home = () => location.origin + location.pathname;
+  const known = () => { localStorage.setItem('lokk-known', '1'); if (!localStorage.getItem(FIRST)) localStorage.setItem(FIRST, me.id); keep(); };
+  function enter() { known(); el.classList.add('open'); setTimeout(() => location.reload(), 950); }
+
+  /* ---------- start ---------- */
+  const when = f => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f();
+  const ready = new Promise(res => {
+    if (free) return res();
+    const start = async () => {
+      const h = new URLSearchParams(location.hash.slice(1)); if (h.has('access_token') || h.has('error_code')) history.replaceState(null, '', home());
+      if (h.has('access_token')) {   // came from a link in an e-mail
+        try { const t = h.get('access_token'), user = await call('/auth/v1/user', { token: t }); me = null; take({ user, access_token: t, refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 }); page(); if (h.get('type') === 'recovery') { mode = 'new'; return page(); } await check(); return enter(); }
+        catch (x) { if (x.code === 'unpaid') return known(), shop(); me = null; mode = 'in'; note = [say(x), '']; return page(); }
+      }
+      if (h.has('error_code')) note = [T('Aa link hale-daagide. Matte try maadi.', 'That link is no longer valid. Try again.'), ''];
+      const m = sessionStorage.getItem('lokk-msg'); if (m) { note = [m, '']; sessionStorage.removeItem('lokk-msg'); }
+      if (!me) return page();
+      if (/[?&]paid/.test(location.search)) { history.replaceState(null, '', home()); me.ok = 0; await pay({ do: 'check' }).catch(() => {}); }
+      const bad = x => x.code === 'blocked' || (x.status >= 400 && x.status < 500 && x.status !== 429 && x.status !== 408);
+      const test = async () => { try { await check(); return true; } catch (x) { if (x.code === 'unpaid') { if (el) { shop(); return false; } try { await Project.save(); } catch (e) { /* not open yet */ } if (inside) location.reload(); else shop(); return false; } if (bad(x)) { try { await Project.save(); } catch (e) { /* not open yet */ } out(x.code === 'blocked' ? say(x) : T('Matte log in maadi.', 'Please log in again.')); return false; } return null; } };
+      let inside = false;
+      if (Date.now() - (me.ok || 0) < DAY && !lapsed()) { inside = true; when(user); res(); test(); }   // checked within a day: open at once, look again behind it
+      else { const r = await test(); if (r === false) return; if (r === null && Date.now() - (me.ok || 0) > 7 * DAY) { note = [say(new Err('offline')), '']; mode = 'in'; me = null; return page(); } if (lapsed()) return shop(); inside = true; when(user); res(); }
+      setInterval(test, 15 * 60e3);
+    };
+    start();   // this file is the first thing in the page, so that nobody waits for the big files to see the login
+  });
+  /* another tab logged out or changed the account */
+  if (!free) addEventListener('storage', e => { if (e.key === KEY) { const n = e.newValue && JSON.parse(e.newValue); if ((n && n.id) !== (me && me.id)) location.reload(); else if (n) Object.assign(me, n); } });
+
+  /* ---------- account button in the tool ---------- */
+  function user() {
+    const b = document.createElement('button'); b.id = 'meBtn'; b.title = me.email; b.setAttribute('aria-label', 'Account'); b.textContent = (me.name || me.email)[0].toUpperCase(); document.querySelector('.top').append(b);
+    const m = document.createElement('div'); m.id = 'meMenu'; m.hidden = true; document.body.append(m);
+    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(me.email)}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="users">Users</button><button data-me="money">Prices, payments</button>` : ''}<button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
+    document.addEventListener('click', e => { if (!m.contains(e.target) && e.target !== b) m.hidden = true; });
+    m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : (Project.save().catch(() => {}), shop()); };
+  }
+  const day = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+  async function users() {
+    const m = document.querySelector('#modal'); let list; try { list = await rpc('album_users'); } catch (x) { return toast(say(x)); }
+    m.innerHTML = `<div class="box wide"><div class="head"><b>Users (${list.length})</b><span class="sp"></span><button data-u="close">✕</button></div><table class="utable"><tr><th>${T('Hesaru', 'Name')}</th><th>Gmail</th><th>${T('Serida dina', 'Joined')}</th><th>${T('Kone sari', 'Last seen')}</th><th>${T('Pay varegu', 'Paid until')}</th><th></th></tr>
+      ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${day(u.created_at)}</td><td>${day(u.last_seen)}</td><td>${day(u.paid_until)}</td><td>${u.role === 'owner' ? 'Owner' : `<button data-u="${u.id}" data-on="${u.blocked ? '' : 1}">${u.blocked ? T('Matte bidi', 'Unblock') : 'Block'}</button>`}</td></tr>`).join('')}</table></div>`;
+    m.hidden = false; m.onclick = async e => { const b = e.target.closest('[data-u]'); if (e.target === m || (b && b.dataset.u === 'close')) { m.hidden = true; return; } if (!b) return; b.disabled = true; try { await rpc('album_block', { who: b.dataset.u, stop: !!b.dataset.on }); users(); } catch (x) { b.disabled = false; toast(say(x)); } };
+  }
+  async function money() {
+    const m = document.querySelector('#modal'); let d; try { d = await rpc('album_owner'); } catch (x) { return toast(say(x)); }
+    const P = Object.fromEntries(d.plans.map(p => [p.id, p.paise / 100])), sum = d.payments.filter(p => p.status === 'paid').reduce((a, p) => a + p.paise, 0);
+    m.innerHTML = `<div class="box wide"><div class="head"><b>Prices, payments</b><span class="sp"></span><button data-u="close">✕</button></div>
+      <div class="uset"><label>${T('30 dina ₹', '30 days ₹')}<input type="number" min="0" id="pM" value="${P.month}"></label><label>${T('1 varsha ₹', '1 year ₹')}<input type="number" min="0" id="pY" value="${P.year}"></label><label>${T('Free dina', 'Free days')}<input type="number" min="0" max="60" id="pT" value="${d.settings.trial_days}"></label>
+      <label class="ck"><input type="checkbox" id="pC" ${d.settings.charging ? 'checked' : ''}> ${T('Subscription beku', 'Subscription needed')}</label><button data-u="save">Save</button></div>
+      <h3>Payments · ${rs(sum)}</h3>${d.payments.length ? `<table class="utable">${d.payments.map(p => `<tr><td>${day(p.paid_at)}</td><td>${esc(p.email)}</td><td>${p.plan === 'year' ? '1 year' : '30 days'}</td><td>${rs(p.paise)}</td><td>${p.status}</td><td>${esc(p.payment_id)}</td></tr>`).join('')}</table>` : `<p class="hint">${T('Innu payment bandilla.', 'No payments yet.')}</p>`}
+      <h3>${T('Users-ge banda errors (7 dina)', 'Errors users had (7 days)')}</h3>${d.errors.length ? `<table class="utable">${d.errors.map(x => `<tr><td>${esc(x.message)}</td><td>v${esc(x.version)}</td><td>${x.n}×</td><td>${day(x.at)}</td></tr>`).join('')}</table>` : `<p class="hint">${T('Yenu illa, ella sari ide.', 'None. All is well.')}</p>`}</div>`;
+    m.hidden = false; m.onclick = async e => { const b = e.target.closest('[data-u]'); if (e.target === m || (b && b.dataset.u === 'close')) { m.hidden = true; return; } if (!b) return;
+      const n = i => Math.round(+m.querySelector(i).value * 100) || 0; b.disabled = true;
+      try { await rpc('album_prices', { p_charging: m.querySelector('#pC').checked, p_trial: +m.querySelector('#pT').value || 0, p_month: n('#pM'), p_year: n('#pY') }); toast(T('Save aaythu', 'Saved')); money(); }
+      catch (x) { b.disabled = false; toast(x.code === '22023' ? T('Modalu bele haaki', 'Enter a price first') : say(x)); } };
+  }
+  /* errors go to the owner's page: the text of the error only, never album data */
+  if (!free) { const sent = new Set(), V = (document.currentScript.src.match(/v=(\d+)/) || [])[1] || '?', bug = t => { t = String(t || '').replace(/(https?|blob):\S+\//g, '').slice(0, 300); if (!me || !t || sent.has(t) || sent.size > 9) return; sent.add(t); rpc('album_report', { p_message: t, p_version: V }).catch(() => {}); };
+    addEventListener('error', e => { if (e.message) bug(`${e.message} @${(e.filename || '').split('/').pop().split('?')[0]}:${e.lineno}`); }); addEventListener('unhandledrejection', e => bug(e.reason && (e.reason.message || e.reason))); }
+  return { ready, suffix };
+})();

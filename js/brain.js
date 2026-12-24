@@ -2,7 +2,7 @@
    Two choices: Google Gemini with the user's own key, or Ollama on this computer. Without either, the built-in word rules are used.
    Only the message and a short description of the album are sent, never a photo. The key stays in this browser. */
 const Brain = (() => {
-  const KEY = 'lokk-ai', OLL = 'http://127.0.0.1:11434';
+  const KEY = 'lokk-ai' + Gate.suffix, OLL = 'http://127.0.0.1:11434';
   let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* first run */ }
   const keep = () => localStorage.setItem(KEY, JSON.stringify(cfg));
   let talk = [];   // the last few messages, so "make it bigger" knows what "it" is

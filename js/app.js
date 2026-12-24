@@ -115,7 +115,7 @@ const Project = (() => {
       await DB.put('projects', { id, name, story: 1, updated: Date.now(), size: S.size, per: S.per, sort: S.sort, colorMode: S.colorMode, theme: S.theme,
         exportDpi: S.exportDpi, spreads: S.spreads, uid: UID,
         photos: S.photos.map(p => p && !p.removed ? { id: p.id, name: p.name, lm: p.lm, shot: p.shot, bytes: p.bytes, lite: p.lite, w: p.w, h: p.h, ar: p.ar, hist: p.hist, folder: p.folder, star: p.star, faces: p.faces, fb: p.fb } : null), folders: S.folders, people: S.people, peopleOn: S.peopleOn });
-      localStorage.setItem('lokk-last-project', id);
+      localStorage.setItem('lokk-last-project' + Gate.suffix, id);
       const low = S.photos.filter(p => p && !p.removed && p.lite === 2).length;
       if (low) { if (low !== warned) toast(L(`Computer storage full: ${low} photos preview maatra save aagive. Ivattu ne export maadi, athava jaaga maadi photos matte upload maadi`, `Storage is full: only a preview of ${low} photos is saved. Export today, or free some space and upload the photos again`), 12000); warned = low; label(L('⚠ Storage full: preview maatra save', '⚠ Storage full: only previews saved')); }
       else label('Saved ✓ ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
@@ -140,7 +140,7 @@ const Project = (() => {
     UID = Math.max(UID, pr.uid || 1);
     id = pr.id; name = cleanName(pr.name);
     hist.undo = []; hist.redo = [];
-    localStorage.setItem('lokk-last-project', id);
+    localStorage.setItem('lokk-last-project' + Gate.suffix, id);
     $('#projName').value = name; $('#size').value = S.size.key; $('#dpi').value = S.exportDpi;
     $('#customSize').hidden = S.size.key !== 'custom';
     label('Opened ✓');
@@ -1438,7 +1438,7 @@ async function init() {
     const own = new Set(S.templates.map(t => t.id)); S.templates = [...((await DB.all('templates')) || []).filter(t => !own.has(t.id)).map(t => Object.assign(t, { name: cleanName(t.name) })), ...S.templates];
   }
   renderAll();
-  const last = localStorage.getItem('lokk-last-project');
+  const last = localStorage.getItem('lokk-last-project' + Gate.suffix);
   if (last && DB.ok()) await Project.open(last);
   // fonts are local files; load them so text measures right from the first sheet
   await Promise.all(FONTS.flatMap(f => [400, 700].map(w => document.fonts.load(`${w} 40px "${f}"`, /Kann/.test(f) ? 'Aa ಕನ್ನಡ' : 'Aa').catch(() => {}))));
@@ -1605,4 +1605,4 @@ async function showProjects() {
 }
 Assist.init(); People.init();
 initView(); Lang.init();
-init();
+Gate.ready.then(init);   // only after logging in

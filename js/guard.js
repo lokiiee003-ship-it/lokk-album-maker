@@ -1,6 +1,6 @@
 /* Site safety, loaded first.
    1. Strict content rules on the website: only this site's own scripts run; the only outside
-      addresses the page may talk to are Google's Gemini API and Ollama on this computer.
+      addresses the page may talk to are the account server (login), Google's Gemini API and Ollama on this computer.
    2. Other sites may not show this tool inside a frame of theirs.
    3. On this computer (file://) the private packs are loaded. */
 (function () {
@@ -8,8 +8,8 @@
   if (web) {
     var m = document.createElement('meta');
     m.httpEquiv = 'Content-Security-Policy';
-    m.content = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; " +
-      "connect-src 'self' blob: data: https://generativelanguage.googleapis.com http://127.0.0.1:11434 http://localhost:11434; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+    m.content = "default-src 'self'; frame-src https://challenges.cloudflare.com; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; " +
+      "connect-src 'self' blob: data: https://ixoglgtvchxjgjtdjxol.supabase.co https://generativelanguage.googleapis.com http://127.0.0.1:11434 http://localhost:11434; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
     document.head.appendChild(m);
     var r = document.createElement('meta'); r.name = 'referrer'; r.content = 'no-referrer'; document.head.appendChild(r);
   }

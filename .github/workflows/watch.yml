@@ -1,0 +1,20 @@
+# Looks at the website and the account server every few hours, computer on or off.
+# When something is down this run fails, and GitHub sends an e-mail to the owner of the repository.
+name: Watch
+on:
+  schedule: [{ cron: '17 */3 * * *' }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: login/config.js, sparse-checkout-cone-mode: false }
+      - run: |
+          url=$(grep -oE "https://[a-z]+\.supabase\.co" login/config.js); key=$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" login/config.js)
+          get() { curl -fsS --retry 4 --retry-delay 15 --retry-all-errors -m 40 "$@"; }
+          get https://lokiiee003-ship-it.github.io/lokk-album-maker/ | grep -q 'login/login.js' && echo "website ok"
+          get -X POST "$url/rest/v1/rpc/album_alive" -H "apikey: $key" -H 'content-type: application/json' -d '{}' | grep -q true && echo "accounts ok"
+          get "$url/auth/v1/settings" -H "apikey: $key" | grep -q '"email":true' && echo "login ok"

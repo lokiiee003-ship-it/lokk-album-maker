@@ -1,0 +1,62 @@
+# Every change is checked first; only a good one goes to the website.
+# Go back to an older version: Actions > Website > Run workflow > write the version (for example 70, or a commit).
+name: Website
+on:
+  push:
+    branches: [main, login]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Older version to put back (empty = newest)
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  files:
+    if: inputs.version == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: node .github/checks/check.mjs
+  browser:
+    if: inputs.version == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps --only-shell chromium
+      - run: node .github/checks/open.mjs
+  publish:
+    needs: [files, browser]
+    if: always() && github.ref == 'refs/heads/main' && !cancelled() && (inputs.version != '' || (needs.files.result == 'success' && needs.browser.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write, pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.out.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Pick the version
+        env: { WANT: '${{ inputs.version }}' }
+        run: |
+          if [ -n "$WANT" ]; then
+            [[ "$WANT" =~ ^[0-9a-f]{1,40}$ ]] || { echo "write a number like 70"; exit 1; }
+            git checkout -q "$(git rev-parse -q --verify "refs/tags/v$WANT^{commit}" || git rev-parse -q --verify "$WANT^{commit}")"
+          else
+            v=$(grep -oE 'v=[0-9]+' index.html | head -1 | cut -c3-)
+            git rev-parse -q --verify "refs/tags/v$v" >/dev/null || { git tag "v$v"; git push origin "v$v"; }
+          fi
+          rm -rf .git .github "Update website.bat" netlify.toml
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: . }
+      - id: out
+        uses: actions/deploy-pages@v5

@@ -4,7 +4,7 @@ const DB = (() => {
   function open() {
     return new Promise(res => {
       try {
-        const r = indexedDB.open('lokk-album', 2);
+        const r = indexedDB.open('lokk-album' + Gate.suffix, 2);
         r.onupgradeneeded = () => {
           const d = r.result, has = n => d.objectStoreNames.contains(n);
           if (!has('assets')) d.createObjectStore('assets', { keyPath: 'id' });
