@@ -43,6 +43,7 @@ const Gate = (() => {
     offline: T('Internet illa athava server sigta illa. Swalpa hottu bittu matte try maadi.', 'No internet, or the server does not answer. Try again in a moment.'),
     invalid_credentials: T('Mobile number / Gmail athava password tappagide. Account innu illa andre modalu "Hosa account maadi" otti.', 'The mobile number, Gmail or password is not right. If you have no account yet, create one first.'),
     phone_exists: T('Ee number-ge account aagle ide. Log in maadi.', 'This number already has an account. Log in.'),
+    wrong_pass: T('Password tappagide.', 'The password is not right.'),
     bad_phone: T('Mobile number 10 digits sariyaagi haaki.', 'Check the 10-digit mobile number.'),
     user_already_exists: T('Ee Gmail-ge account aagle ide. Log in maadi.', 'This Gmail already has an account. Log in.'),
     email_exists: T('Ee Gmail-ge account aagle ide. Log in maadi.', 'This Gmail already has an account. Log in.'),
@@ -86,13 +87,30 @@ const Gate = (() => {
       <p>${T('UPI, card, net banking. Pay maadodu Razorpay page-alli. Automatic aagi duddu cut aagalla.', 'UPI, card or net banking on the Razorpay page. Nothing is charged automatically later.')}</p>
       <div class="g-foot"><button type="button" class="g-link" data-g="paid">${lapsed() ? T('Pay maadidini, check maadi', 'I have paid, check now') : T('Album-ge vaapas', 'Back to the album')}</button><button type="button" class="g-link" data-g="out">Log out</button></div>`;
   }
+  function numPage() {   // another mobile number for the same account; albums, key and password stay
+    mode = 'num'; page(); const f = el.querySelector('form');
+    f.innerHTML = `<h2>${T('Number badalaayisi', 'Change your number')}</h2><p>${T('Eegina number', 'Number now')}: ${esc(shown(me.email))}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
+      <label>${T('Hosa mobile number', 'New mobile number')}<input name="phone" type="text" inputmode="tel" autocomplete="off" maxlength="20" placeholder="98765 43210"></label>
+      <label>Password<span class="g-pw"><input name="pass" type="password" autocomplete="current-password" maxlength="72"><button type="button" data-g="eye">${T('Torsu', 'Show')}</button></span></label>
+      <button class="g-go">${T('Badalaayisi', 'Change')}</button><p>${T('Mundina sari hosa number-inda login aagi. Password, key, albums haage irutte.', 'Log in with the new number from now on. Password, key and albums stay the same.')}</p>
+      <div class="g-foot"><button type="button" class="g-link" data-g="back">${T('Beda, vaapas', 'Cancel')}</button></div>`;
+  }
+  async function sendNum(f) {
+    const go = f.querySelector('.g-go'), num = mobile(f.phone.value.trim()); if (go.disabled) return;
+    if (!num) { tell(T('Mobile number 10 digits sariyaagi haaki.', 'Check the 10-digit mobile number.')); return f.phone.focus(); }
+    if (num === phoneOf(me.email)) { tell(T('Idu eegina number-e. Hosa number haaki.', 'That is the number you have now. Enter the new one.')); return f.phone.focus(); }
+    if (!f.pass.value) { tell(T('Password haaki.', 'Enter your password.')); return f.pass.focus(); }
+    go.disabled = true; tell('');
+    try { await account({ do: 'phone', phone: num, pass: f.pass.value }, await token()); me.email = `m${num}@mobile.invalid`; keep(); tell(T(`Number badalaayithu: ${shown(me.email)}`, `Number changed: ${shown(me.email)}`), 1); setTimeout(() => location.reload(), 1800); }
+    catch (x) { tell(x.code === 'phone_exists' ? T('Ee number bere account-alli ide.', 'Another account has this number.') : say(x)); go.disabled = false; }
+  }
   let told = false;
   function keyPage() {   // logged in, but the key from LOKK DIGITAL is not entered yet
     if (!told) { told = true; token().then(t => account({ do: 'waiting' }, t)).catch(() => { told = false; }); }   // the owner gets a mail with this person's key
     mode = 'key'; page(); const f = el.querySelector('form');
     f.innerHTML = `<h2>${T('Key haaki', 'Enter your key')}</h2><p>${T('Nimma account ready. LOKK DIGITAL nimma WhatsApp-ge key kaListaare, adanna illi haaki. Ondu sari haakidre saaku.', 'Your account is ready. LOKK DIGITAL will send you a key. Enter it here, only once.')}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
       <label>Key<input name="key" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="LOKK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button>
-      <p>${esc(shown(me.email))}</p><div class="g-foot"><button type="button" class="g-link" data-g="out">Log out</button></div>`;
+      <p>${esc(shown(me.email))}</p><div class="g-foot">${phoneOf(me.email) ? `<button type="button" class="g-link" data-g="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button type="button" class="g-link" data-g="out">Log out</button></div>`;
   }
   async function sendKey(f) {
     const go = f.querySelector('.g-go'), k = f.key.value.trim(); if (go.disabled) return; if (k.replace(/[^a-z0-9]/gi, '').length < 16) { tell(T('Key poorti haaki: LOKK-XXXX-XXXX-XXXX', 'Enter the whole key: LOKK-XXXX-XXXX-XXXX')); return f.key.focus(); }
@@ -119,14 +137,15 @@ const Gate = (() => {
   }
   function tap(e) {
     const b = e.target.closest('[data-g],[data-gl]'); if (!b) return;
-    if (b.dataset.gl) { localStorage.setItem('lokk-lang', b.dataset.gl); note = ['', '']; return mode === 'pay' ? shop() : mode === 'key' ? keyPage() : page(); }
+    if (b.dataset.gl) { localStorage.setItem('lokk-lang', b.dataset.gl); note = ['', '']; return mode === 'pay' ? shop() : mode === 'key' ? keyPage() : mode === 'num' ? numPage() : page(); }
     if (['buy', 'paid', 'out'].includes(b.dataset.g)) return shopTap(b);
+    if (b.dataset.g === 'num') { note = ['', '']; return numPage(); }
     if (b.dataset.g === 'back') return location.reload();
     if (b.dataset.g === 'eye') { const i = b.previousElementSibling, s = i.type === 'password'; i.type = s ? 'text' : 'password'; b.textContent = s ? T('Mucchu', 'Hide') : T('Torsu', 'Show'); return; }
     mode = b.dataset.g; note = ['', '']; page(); const i = el.querySelector('form input'); if (i) i.focus();
   }
   async function send(e) {
-    e.preventDefault(); if (mode === 'pay') return; if (mode === 'key') return sendKey(e.target); const f = e.target, v = n => (f[n] ? f[n].value : ''), typed = v('email').trim().toLowerCase(), num = mobile(typed), email = num ? `m${num}@mobile.invalid` : typed, pass = v('pass'), name = v('name').trim(), go = f.querySelector('.g-go'); if (go.disabled) return;
+    e.preventDefault(); if (mode === 'pay') return; if (mode === 'key') return sendKey(e.target); if (mode === 'num') return sendNum(e.target); const f = e.target, v = n => (f[n] ? f[n].value : ''), typed = v('email').trim().toLowerCase(), num = mobile(typed), email = num ? `m${num}@mobile.invalid` : typed, pass = v('pass'), name = v('name').trim(), go = f.querySelector('.g-go'); if (go.disabled) return;
     const bad = (n, m) => { tell(m); f[n].focus(); };
     if (mode === 'up' && name.length < 2) return bad('name', T('Nimma hesaru haaki.', 'Enter your name.'));
     if (f.email && num === '') return bad('email', T('Mobile number 10 digits sariyaagi haaki.', 'Check the 10-digit mobile number.'));
@@ -184,9 +203,9 @@ const Gate = (() => {
     const b = document.createElement('button'); b.id = 'meBtn'; b.title = shown(me.email); b.setAttribute('aria-label', 'Account'); b.textContent = (me.name || me.email)[0].toUpperCase(); document.querySelector('.top').append(b);
     const m = document.createElement('div'); m.id = 'meMenu'; m.hidden = true; document.body.append(m);
     if (me.role === 'owner') { look(b); setInterval(look, 2 * 60e3, b); }
-    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(shown(me.email))}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="users">Users, keys${waiting ? ` (${waiting})` : ''}</button><button data-me="money">Prices, payments</button>` : ''}<button data-me="pass">${T('Password badalaayisi', 'Change password')}</button><button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
+    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(shown(me.email))}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="users">Users, keys${waiting ? ` (${waiting})` : ''}</button><button data-me="money">Prices, payments</button>` : ''}${phoneOf(me.email) ? `<button data-me="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button data-me="pass">${T('Password badalaayisi', 'Change password')}</button><button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
     document.addEventListener('click', e => { if (!m.contains(e.target) && e.target !== b) m.hidden = true; });
-    m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : k === 'pass' ? (Project.save().catch(() => {}), mode = 'new', note = ['', ''], page()) : (Project.save().catch(() => {}), shop()); };
+    m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : k === 'num' ? (Project.save().catch(() => {}), note = ['', ''], numPage()) : k === 'pass' ? (Project.save().catch(() => {}), mode = 'new', note = ['', ''], page()) : (Project.save().catch(() => {}), shop()); };
   }
   const day = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
   /* the owner hears of everybody who logged in and waits for a key */
