@@ -50,6 +50,7 @@ const IO = (() => {
     return b;
   }
   function download(blob, name) {
+    Disk.before();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -58,7 +59,7 @@ const IO = (() => {
   function resources() {
     const cache = new Map();
     return {
-      photo: id => { if (!cache.has(id)) cache.set(id, createImageBitmap(S.photos[id].file)); return cache.get(id); },
+      photo: id => { if (!cache.has(id)) cache.set(id, Disk.file(S.photos[id]).then(f => createImageBitmap(f))); return cache.get(id); },
       async close() { for (const p of cache.values()) (await p).close(); },
     };
   }

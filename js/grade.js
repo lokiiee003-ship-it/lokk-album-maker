@@ -289,7 +289,7 @@ const Grade = (() => {
     const sp = S.spreads[V.i], { W, H: SH } = S.size, view = V.el.querySelector('.gr-view'), v = V;
     const pw = Math.min(2000, Math.round(Math.max(800, view.clientWidth - 30) * Math.min(2, devicePixelRatio || 1))), k = pw / W, ph = Math.round(SH * k);
     if (again && !V.base) return;
-    const res = { fix: V.g, photo: id => { if (!bms.has(id)) bms.set(id, createImageBitmap(S.photos[id].file, { resizeWidth: 1400, resizeQuality: 'medium' }).catch(() => createImageBitmap(S.photos[id].thumbBlob))); return bms.get(id); }, raw: true };
+    const res = { fix: V.g, photo: id => { if (!bms.has(id)) bms.set(id, Disk.file(S.photos[id]).then(f => createImageBitmap(f, { resizeWidth: 1400, resizeQuality: 'medium' })).catch(() => createImageBitmap(S.photos[id].thumbBlob))); return bms.get(id); }, raw: true };
     await Promise.all(sp.items.filter(i => i.kind === 'text').map(i => document.fonts.load(`${i.italic ? 'italic ' : ''}${i.weight} 40px "${i.font}"`, i.text).catch(() => 0)));
     const base = Render.canvas(pw, ph), bx = base.getContext('2d', { willReadFrequently: true });
     bx.fillStyle = Render.col(sp.bg, sp); bx.fillRect(0, 0, pw, ph);

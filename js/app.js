@@ -109,7 +109,7 @@ const Project = (() => {
       if (!id) { id = 'p' + Date.now().toString(36); name = name || 'Album ' + new Date().toLocaleDateString('en-IN'); $('#projName').value = name; }
       for (const p of S.photos) if (p && p.removed && p.saved) { await DB.del('photos', id + '/' + p.id); p.saved = false; }
       for (const p of S.photos) if (p && !p.removed && !p.saved && p.file) {
-        await DB.put('photos', { key: id + '/' + p.id, file: p.copy || p.file, thumb: p.thumbBlob }).catch(async e => { if (e?.name !== 'QuotaExceededError') throw e; p.lite = 2; await DB.put('photos', { key: id + '/' + p.id, file: p.thumbBlob, thumb: p.thumbBlob }); });   // no room at all: at least the preview
+        await DB.put('photos', { key: id + '/' + p.id, ...(p.path ? { path: p.path } : { file: p.copy || p.file }), thumb: p.thumbBlob }).catch(async e => { if (e?.name !== 'QuotaExceededError') throw e; p.lite = 2; await DB.put('photos', { key: id + '/' + p.id, file: p.thumbBlob, thumb: p.thumbBlob }); });   // no room at all: at least the preview
         p.saved = true; p.copy = null;
       }
       await DB.put('projects', { id, name, story: 1, updated: Date.now(), size: S.size, per: S.per, sort: S.sort, colorMode: S.colorMode, theme: S.theme,
@@ -131,7 +131,7 @@ const Project = (() => {
     S.photos = pr.photos.map((m, i) => {
       const r = m && byId.get(m.id);
       if (!r) return { id: i, removed: true };
-      return { ...m, name: cleanName(m.name), file: r.file, thumbBlob: r.thumb, thumb: URL.createObjectURL(r.thumb), saved: true };
+      return { ...m, name: cleanName(m.name), file: r.file || { size: m.bytes }, path: r.path, thumbBlob: r.thumb, thumb: URL.createObjectURL(r.thumb), saved: true };
     });
     Object.assign(S, { size: pr.size, per: pr.per, sort: pr.sort === 'added' && !pr.story ? 'story' : pr.sort, colorMode: pr.colorMode, theme: pr.theme, exportDpi: pr.exportDpi || '300',
       spreads: pr.spreads, sel: null, crop: false, swap: null, folders: pr.folders || [], fview: '', people: pr.people || [], peopleOn: pr.peopleOn !== false, pick: new Set() }); People.touch();
@@ -176,13 +176,13 @@ async function addFiles(list, opts = {}) {
   const added = [], skipped = [], used = new Set(S.spreads.flatMap(sp => sp.ids)); let same = 0, back = 0;
   /* the browser gives a limited room for saving: when the originals do not fit, a 300 DPI print copy is saved (this session still uses the original) */
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null, total = files.reduce((s, f) => s + f.size, 0) + S.photos.reduce((s, p) => s + (p && !p.removed && !p.saved && p.file ? p.file.size : 0), 0);
-  const small = !!(est && est.quota && total > (est.quota - est.usage) * .8), PRINT = Math.round(Math.max(S.size.W / 2, S.size.H) * 300);
+  const small = !Disk.on && !!(est && est.quota && total > (est.quota - est.usage) * .8), PRINT = Math.round(Math.max(S.size.W / 2, S.size.H) * 300);
   let n = 0;
   for (const f of files) {
     if (n && n % 8 === 0) Project.save();   // saved while loading: closing the page in between does not lose them
     const old = S.photos.find(p => p && !p.removed && p.bytes === f.size && p.lm === f.lastModified && p.name === cleanName(f.name) && (p.folder || '') === (opts.folder || ''));
     if (old) {   // the same file again: not twice in the album
-      n++; if (old.lite) { old.file = f; old.lite = 0; old.saved = small; back++; if (small) old.lite = 1; } else same++;
+      n++; const at = Disk.path(f); if (at && at !== old.path) { old.path = at; old.file = f; old.saved = false; } if (old.lite) { old.file = f; old.lite = 0; old.saved = small; back++; if (small) old.lite = 1; } else same++;
       if (opts.noSheets || opts.folder || !used.has(old.id)) added.push(old.id); continue;
     }
     $('#status').textContent = `Loading photo ${++n} / ${files.length}…`;
@@ -197,7 +197,7 @@ async function addFiles(list, opts = {}) {
       const hst = Color.histogram(sm.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, sm.width, sm.height));
       const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
       const id = S.photos.length;
-      S.photos.push({ id, file: f, name: cleanName(f.name), lm: f.lastModified, shot: await Pro.shot(f), bytes: f.size, copy, lite: copy ? 1 : 0, w, h, ar: w / h, thumb: URL.createObjectURL(blob), thumbBlob: blob, hist: hst });
+      S.photos.push({ id, file: f, path: Disk.path(f) || undefined, name: cleanName(f.name), lm: f.lastModified, shot: await Pro.shot(f), bytes: f.size, copy, lite: copy ? 1 : 0, w, h, ar: w / h, thumb: URL.createObjectURL(blob), thumbBlob: blob, hist: hst });
       added.push(id);
     } catch (e) { skipped.push(f.name); }
   }
@@ -1606,6 +1606,6 @@ async function showProjects() {
     }
   };
 }
-Assist.init(); People.init();
+Assist.init(); People.init(); Disk.init();
 initView(); Lang.init();
 Gate.ready.then(init);   // only after logging in

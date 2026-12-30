@@ -16,6 +16,6 @@
   if (window.top !== window.self) {
     try { window.top.location = window.self.location.href; } catch (e) { document.documentElement.style.display = 'none'; }
   }
-  if (location.protocol === 'file:') document.write('<script src="private/sheets-ready.js"><\/script><script src="private/elements-ready.js"><\/script>');
+  if (location.protocol === 'file:' || (window.LokkApp && window.LokkApp.own)) document.write('<script src="private/sheets-ready.js"><\/script><script src="private/elements-ready.js"><\/script>');
 })();
 console.log('%cLOKK Album Maker © 2026 LOKK DIGITAL. All rights reserved. Copying this code or its designs is not allowed.', 'color:#e31b23;font-weight:bold');
