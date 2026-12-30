@@ -2,127 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ixoglgtvchxjgjtdjxol.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>LOKK Album Maker</title>
-<meta name="copyright" content="© 2026 LOKK DIGITAL. All rights reserved.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="js/guard.js?v=70"></script>
-<link rel="stylesheet" href="fonts.css?v=70">
-<link rel="stylesheet" href="fonts2.css?v=70">
-<link rel="stylesheet" href="app.css?v=70">
+<link rel="stylesheet" href="page.css?v=81">
 </head>
 <body>
-<header class="top">
-  <h1><b>LOKK</b> Album Maker</h1>
-  <input id="projName" type="text" placeholder="Album name" title="Album name">
-  <button id="projBtn" title="Saved albums">Projects</button>
-  <button id="saveBtn" title="Save now (auto-save kooda ide)">Save</button>
-  <span class="vr"></span>
-  <button id="undo" title="Undo (Ctrl+Z)">↶</button>
-  <button id="redo" title="Redo (Ctrl+Y)">↷</button>
-  <span class="vr"></span>
-  <button id="asBtn" aria-expanded="false" aria-controls="cmd">✦ Assistant</button>
-  <span class="vr"></span>
-  <label>Size <select id="size"></select></label>
-  <span id="customSize" hidden>
-    <input id="cw" type="number" min="4" max="60" step="0.5" value="24"> wide ×
-    <input id="ch" type="number" min="4" max="40" step="0.5" value="12"> high (in)
-  </span>
-  <label title="Print quality. Full photo quality = photos shrink aagalla (600 DPI varege)">Quality <select id="dpi">
-    <option value="300">300 DPI</option><option value="400">400 DPI</option><option value="600">600 DPI</option><option value="auto">Full photo quality</option></select></label>
-  <span class="sp"></span>
-  <div class="langs" role="group" aria-label="Language"><button data-lang="en">English</button><button data-lang="kn">Kanglish</button></div>
-  <button id="gradeBtn" title="Colour grading (Photoshop Camera Raw tara)">🎨 Colour</button>
-  <button id="jpgAll" class="primary title="Download all sheets as JPG">Export JPG</button>
-  <button id="psdAll" class="primary dark" title="Download all sheets as PSD">Export PSD</button>
-</header>
-
-<div class="app">
-  <aside class="left">
-    <nav class="tabs">
-      <button data-tab="photos" class="on">Photos</button>
-      <button data-tab="designs">Designs</button>
-      <button data-tab="elements">Elements</button>
-      <button data-tab="text">Text</button>
-      <button data-tab="templates">PSD</button>
-    </nav>
-    <div class="tabbody" id="tabbody"></div>
-    <div id="step" hidden></div>
-  </aside>
-
-  <div class="mid">
-    <form id="cmd" autocomplete="off" hidden>
-      <div class="cmdrow"><button type="button" id="aiBtn" title="Assistant settings">AI</button><input id="cmdIn" data-en="Message the album assistant…" placeholder="Album assistant-ge message bareyiri…"><button class="primary">Send</button><button type="button" id="asClose" title="Close (Esc)">✕</button></div>
-      <div class="chips">
-        <button type="button" data-ex="7 pic sheet ready madu" data-en="make a sheet with 7 photos">7 pic sheet ready madu</button>
-        <button type="button" data-ex="ee sheet ge 5 different design torsu" data-en="show 5 different designs for this sheet">ee sheet ge 5 different design torsu</button>
-        <button type="button" data-ex="ee photo highlight madu" data-en="highlight this photo">ee photo highlight madu</button>
-        <button type="button" data-ex="ella photos mix madi 10 sheets madu" data-en="mix all photos and make 10 sheets">ella photos mix madi 10 sheets madu</button>
-        <button type="button" data-ex="2 ne photo black and white madu" data-en="2nd photo black and white">2 ne photo black and white madu</button>
-        <button type="button" data-ex="title haku &quot;Our Wedding&quot; gold mele" data-en="add title &quot;Our Wedding&quot; gold top">title haku &quot;Our Wedding&quot; gold mele</button>
-        <button type="button" data-ex="background cream madu" data-en="background cream">background cream madu</button>
-        <button type="button" data-ex="3 photo left side round" data-en="3 photo left side round">3 photo left side round</button>
-        <button type="button" data-ex="left right swap" data-en="left right swap">left right swap</button>
-        <button type="button" data-ex="hosa sheet" data-en="new sheet">hosa sheet</button>
-      </div>
-      <div id="cmdOut" aria-live="polite"><div class="msg bot" data-en="Tell me what you want in the album. I will do it.">Album-alli yen beku anta heli, naanu maadi kodtini.</div></div>
-      <div id="choices" hidden></div>
-    </form>
-    <div class="zoombar"><span class="muted">View</span><button id="vzOut" title="Zoom out">−</button><button id="vzVal" title="Fit width">100%</button><button id="vzIn" title="Zoom in (Ctrl + mouse wheel)">+</button><button id="vzFit">Fit width</button><button id="vzCur" title="Ee sheet screen height-ge">Fit sheet height</button><span class="sp"></span><span id="status" class="muted"></span><span id="saveState" class="muted"></span></div>
-    <main id="main"></main>
+<main>
+  <div class="brand"><b>LOKK</b> Album Maker</div>
+  <div class="card" id="card">
+    <h1>Album Maker eega software aagide</h1>
+    <p>Website-alli innu use maadoke aagalla. Nimma computer-alli LOKK Album Maker software open maadi.</p>
+    <p class="en">Album Maker is now a Windows program. Open LOKK Album Maker on your computer.</p>
+    <p class="small">Software beku andre LOKK DIGITAL-ge contact maadi.<br>To get the program, contact LOKK DIGITAL.</p>
   </div>
-
-  <aside class="right" id="props"></aside>
-</div>
-
-<input id="filePhotos" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden>
-<input id="fileReplace" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-<input id="fileElem" type="file" multiple accept="image/png,image/svg+xml,image/webp,.psd" hidden>
-<input id="fileFill" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden>
-<input id="dirPhotos" type="file" webkitdirectory multiple hidden>
-<input id="dirElem" type="file" webkitdirectory multiple hidden>
-<input id="fileBack" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden>
-<input id="dirBack" type="file" webkitdirectory multiple hidden>
-<input id="fileTpl" type="file" multiple accept=".psd" hidden>
-<input id="filePack" type="file" multiple accept=".js,.json,.lokkpack" hidden>
-<input id="filePsdSheet" type="file" multiple accept=".psd" hidden>
-<input id="filePeople" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden>
-<div id="readout" hidden></div>
-<div id="modal" hidden></div>
-<div id="toast"></div>
-
-<script src="lib/ag-psd.js"></script>
-<script src="js/lang.js?v=70"></script>
-<script src="js/ornaments.js?v=70"></script>
-<script src="js/engine.js?v=70"></script>
-<script src="js/designs.js?v=70"></script>
-<script src="js/texts.js?v=70"></script>
-<script src="js/basic.js?v=70"></script>
-<script src="js/premium.js?v=70"></script>
-<script src="js/render.js?v=70"></script>
-<script src="js/grade.js?v=70"></script>
-<script src="js/io.js?v=70"></script>
-<script src="frames/lokk01.js?v=70"></script>
-<script src="frames/lokk02.js?v=70"></script>
-<script src="frames/lokk03.js?v=70"></script>
-<script src="frames/lokk04.js?v=70"></script>
-<script src="frames/sheets-lokk.js?v=70"></script>
-<script src="js/newsheets.js?v=70"></script>
-<script src="js/newsheets-ui.js?v=70"></script>
-<script src="js/sheetpacks.js?v=70"></script>
-<script src="js/boxsets.js?v=70"></script>
-<script src="js/userpack.js?v=70"></script>
-<script src="js/backdrops.js?v=70"></script>
-<script src="js/premium2.js?v=70"></script>
-<script src="js/smart.js?v=70"></script>
-<script src="js/premium3.js?v=70"></script>
-<script src="js/pro.js?v=70"></script>
-<script src="js/frames.js?v=70"></script>
-<script src="js/people.js?v=70"></script>
-<script src="js/fill.js?v=70"></script>
-<script src="js/cover.js?v=70"></script>
-<script src="js/actions.js?v=70"></script>
-<script src="js/brain.js?v=70"></script>
-<script src="js/assistant.js?v=70"></script>
-<script src="js/app.js?v=70"></script>
+</main>
+<script src="page.js?v=81"></script>
 </body>
 </html>
