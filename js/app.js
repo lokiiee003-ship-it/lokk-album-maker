@@ -906,7 +906,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       <div class="btnrow"><button data-do="fitsheet">⟳ Fit layout to photos</button>${sp.items.some(i => i.fix) ? `<button data-do="unfix">${L('Decoration edit maadi', 'Edit the decoration')}</button>` : ''}</div>
       <div class="btnrow"><button data-do="gobd">🖼 Background</button></div>
       ${pagePanel(sp)}
-      <div class="kbd">Click = select · Drag = move · Corner = size · Red dot = rotate<br>Photo double-click = crop (drag photo inside, mouse wheel = zoom)<br>Delete = remove · Ctrl+D = duplicate · Arrows = nudge · Ctrl+Z = undo</div>`;
+      <div class="kbd">${L('Click = select · Double-click = photo haaku / crop · Drag = move<br>Ctrl+Z = undo · Ctrl+Shift+Z = redo · Ctrl+J = duplicate · Alt + drag = copy<br>Yalla keys: left kelagade ⌨', 'Click = select · Double-click = add photo / crop · Drag = move<br>Ctrl+Z = undo · Ctrl+Shift+Z = redo · Ctrl+J = duplicate · Alt + drag = copy<br>All keys: ⌨ at the bottom left')}</div>`;
   } else if (it.kind === 'photo') {
     el.innerHTML = `<h3>Photo</h3>
       ${photoInfo(it)}
@@ -1163,7 +1163,7 @@ main.addEventListener('pointerdown', e => {
 main.addEventListener('pointermove', e => {
   if (!drag) return;
   const { sp, it, orig, start } = drag, pt = svgPt(drag.svg, e), dx = pt.x - start.x, dy = pt.y - start.y, { W, H } = S.size;
-  if (!drag.moved) { if (Math.hypot(dx, dy) < W / 1500) return; drag.moved = true; snap(true); }
+  if (!drag.moved) { if (Math.hypot(dx, dy) < W / 1500) return; drag.moved = true; if (!Tools.copied()) snap(true); }
   if (drag.mode === 'group') {
     drag.group.forEach(o => { o.i.x = o.x + dx; o.i.y = o.y + dy; });
     drawSheet(sp);
@@ -1231,13 +1231,13 @@ main.addEventListener('pointermove', e => {
 });
 const fmtD = v => (v >= 0 ? '+' : '') + v.toFixed(2);
 function showReadout(e, text) { const r = $('#readout'); r.textContent = text; r.style.left = (e.clientX + 16) + 'px'; r.style.top = (e.clientY + 18) + 'px'; r.hidden = false; }
-const endDrag = () => { $('#readout').hidden = true; if (drag && !drag.moved && drag.ask) { const { sp, it } = drag; drag = null; return Fill.click(sp, it); } if (drag && drag.moved) { renderProps(); toast('Move aaythu — Undo (Ctrl+Z) ottidre vaapas', 1800); } drag = null; };
+const endDrag = () => { $('#readout').hidden = true; if (drag && !drag.moved && drag.ask) { const { sp, it } = drag; drag = null; return Fill.touch(sp, it); } if (drag && drag.moved) { renderProps(); toast('Move aaythu — Undo (Ctrl+Z) ottidre vaapas', 1800); } drag = null; };
 main.addEventListener('pointerup', e => { if (drag && !drag.moved && drag.mode !== 'size' && drag.mode !== 'gsize' && drag.mode !== 'rot' && drag.mode !== 'grot' && !S.multi.length && drag.it.kind === 'photo' && drag.it.photo == null) drag.ask = true; endDrag(); });
 main.addEventListener('pointercancel', endDrag);
 main.addEventListener('dblclick', e => {
   const g = hitItem(e); if (!g) return;
   const sp = spBySid(g.closest('svg').dataset.sid), it = sp.items.find(i => i.id === g.dataset.id);
-  if (it.kind === 'photo' && it.photo == null) return Fill.ask();   // an empty place: straight to the files
+  if (it.kind === 'photo' && it.photo == null) return Fill.click(sp, it);   // an empty place: photos come in
   if (it.kind === 'photo') { S.crop = !S.crop; drawOverlay(); renderProps(); toast(S.crop ? L('Crop: side / corner eLedre cut aagutte, photo drag = move, wheel = zoom. Enter = done', 'Crop: pull a side or corner to cut, drag the photo to move it, wheel to zoom. Enter when done') : 'Crop mode off'); }
   if (it.kind === 'text') { const ta = $('#props textarea'); if (ta) { ta.focus(); ta.select(); } }
 });
@@ -1320,7 +1320,9 @@ $('#tabbody').addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#modal').hidden) { $('#modal').hidden = true; return; }
   if (e.key === 'Enter' && !$('#modal').hidden && $('#modal [data-i="ok"]') && !e.target.matches('input,textarea')) { $('#modal [data-i="ok"]').click(); return; }
-  if (e.target.matches('input,textarea,select')) return;
+  if (!e.isComposing && e.target.matches('textarea,select,input') && (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || (e.target.type === 'number' && e.target.closest('#props')))))) { e.preventDefault(); return e.target.blur(); }   // as in Photoshop: Esc or Ctrl+Enter ends typing, the keys work again
+  if (e.target.matches('textarea,select,input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color])') || (e.target.type === 'range' && e.key.startsWith('Arrow'))) return;
+  if (Tools.key(e)) return;
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? undoRedo(hist.redo, hist.undo) : undoRedo(hist.undo, hist.redo); }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); return undoRedo(hist.redo, hist.undo); }
@@ -1336,9 +1338,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   const it = selItem(); if (!it) return;
-  if (it.kind === 'photo' && !ctrl && (e.key.toLowerCase() === 'c' || (e.key === 'Enter' && S.crop))) { e.preventDefault(); S.crop = e.key === 'Enter' ? false : !S.crop; drawOverlay(); return renderProps(); }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); itemAction('del'); }
-  else if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); itemAction('dup'); }
   else if (e.key === 'Escape') { if (S.crop) { S.crop = false; drawOverlay(); renderProps(); } else select(S.cur, null); }
   else if (e.key.startsWith('Arrow')) {
     e.preventDefault(); snap();
@@ -1606,6 +1606,6 @@ async function showProjects() {
     }
   };
 }
-Assist.init(); People.init(); Disk.init();
+Assist.init(); People.init(); Disk.init(); Tools.init();
 initView(); Lang.init();
 Gate.ready.then(init);   // only after logging in

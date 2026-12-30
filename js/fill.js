@@ -133,12 +133,13 @@ const Fill = (() => {
     toast(L(`${done.length} photos bantu`, `${done.length} photos added`) + (left.length ? L(` · ${left.length} photos-ge jaaga illa, library-alli ive`, ` · no place for ${left.length}, they are in the library`) : ''), 5000, true);
   }
   const unused = () => { const u = usedCounts(); return livePhotos().filter(p => !u.has(p.id)); };
-  /* a click on "+ photo" */
-  let at = null;
+  let at = null, told = false;
+  /* one click on "+ photo" only selects the box (to move it or change its size) */
+  function touch() { if (S.tab === 'photos') renderTab(); if (!told) { told = true; toast(L('Double-click maadidre photo haakabahudu', 'Double-click to put in a photo'), 3500); } }
+  /* double-click: the ticked photos come in, else choose files */
   function click(sp, it) {
     const pick = [...S.pick].filter(id => S.photos[id] && !S.photos[id].removed); if (pick.length) return put(sp, it, pick);
-    S.tab = 'photos'; S.fview = ''; renderTab(); $('.left').scrollTop = 0;
-    if (!unused().length) ask();
+    S.cur = sp.sid; S.sel = it.id; ask();
   }
   function ask() { const sp = curSp(), it = selItem(); if (!sp || !it || it.kind !== 'photo') return; at = { sid: sp.sid, id: it.id }; $('#fileFill').click(); }
   async function files(list) {
@@ -151,5 +152,5 @@ const Fill = (() => {
     return `<div class="fillbar"><b>${L('Ee box-ge photo aarisi', 'Choose a photo for this box')}</b><button class="primary" id="fillUp">+ ${L('Computer-inda photo haaki', 'Photo from the computer')}</button>
       ${l.length ? `<div class="istrip fill">${l.slice(0, 60).map(p => `<img data-photo="${p.id}" src="${p.thumb}" alt="" title="${p.name}">`).join('')}</div>` : ''}<span class="muted">${L('Photo click maadi. Vertical / horizontal nodi box thanaagi set aagutte.', 'Click a photo. The boxes set themselves for upright or wide photos.')}</span></div>`;
   }
-  return { fit, put, click, ask, files, bar };
+  return { fit, put, click, touch, ask, files, bar };
 })();

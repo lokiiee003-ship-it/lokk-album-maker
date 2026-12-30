@@ -379,3 +379,15 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50
 .istrip.cols img.on { border-color: var(--red); }
 .box.col .igrid { align-content: start; }
 .box.col .ifoot .big { width: auto; padding-inline: 28px; }
+/* tools at the left side */
+.app { position: relative; padding-left: 44px; box-sizing: border-box; }
+#tools { position: absolute; left: 0; top: 0; bottom: 0; width: 44px; box-sizing: border-box; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
+#tools button { width: 34px; height: 34px; padding: 0; flex: none; border: none; background: none; color: #cfcfd4; border-radius: 6px; display: grid; place-items: center; font-size: 16px; }
+#tools button:hover { background: #ffffff14; } #tools button.on { background: var(--red); color: #fff; }
+#tools svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tsw { position: relative; width: 34px; height: 36px; margin: 8px 0; flex: none; } .tsw input { position: absolute; width: 22px !important; height: 22px !important; padding: 0 !important; border: 1px solid #777 !important; } #tFg { left: 1px; top: 1px; z-index: 1; } #tBg { left: 11px; top: 12px; }
+#main[data-tool=hand], #main[data-tool=hand] * { cursor: grab !important; } #main[data-tool=zoom] svg * { cursor: zoom-in !important; }
+#main:is([data-tool=area], [data-tool=frame], [data-tool=shape], [data-tool=pick]) svg, #main:is([data-tool=area], [data-tool=frame], [data-tool=shape], [data-tool=pick]) svg * { cursor: crosshair !important; } #main[data-tool=text] svg, #main[data-tool=text] svg * { cursor: text !important; }
+.tgh { fill: #2f8cff22; stroke: #2f8cff; pointer-events: none; }
+.nopanels .app { grid-template-columns: 1fr !important; } .nopanels :is(.left, .right) { display: none; }
+.keys kbd { font: 12px ui-monospace, Consolas, monospace; background: #0005; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; } .keys td { padding: 4px 8px; }
