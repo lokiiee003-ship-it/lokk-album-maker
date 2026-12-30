@@ -27,7 +27,7 @@ const Gate = (() => {
   };
   const rpc = async (fn, args = {}) => call('/rest/v1/rpc/' + fn, { body: args, token: await token() });
   /* is the account still good? */
-  async function check() { const p = await rpc('album_hello'); if (!p || p.blocked) throw new Err('blocked', 403); Object.assign(me, { name: p.name, role: p.role, ok: Date.now(), charging: p.charging, till2: p.till, plans: p.plans || [], key: p.key !== false }); keep(); if (!me.key) throw new Err('nokey', 402); if (!p.open) throw new Err('unpaid', 402); }
+  async function check() { const p = await rpc('album_hello'); if (!p || p.blocked) throw new Err('blocked', 403); Object.assign(me, { name: p.name, role: p.role, ok: Date.now(), charging: p.charging, till2: p.till, plans: p.plans || [], key: p.key !== false, contact: p.contact || '' }); keep(); if (!me.key) throw new Err('nokey', 402); if (!p.open) throw new Err('unpaid', 402); }
   const lapsed = () => me.charging && me.role !== 'owner' && Date.now() > Date.parse(me.till2);
   const shut = () => me.key === false || lapsed(), closed = x => x.code === 'unpaid' || x.code === 'nokey', wall = () => me.key === false ? keyPage() : shop();
   /* a mobile number is an account too: it is kept as m<number>@mobile.invalid, which can never receive a mail */
@@ -109,7 +109,7 @@ const Gate = (() => {
     if (!told) { told = true; token().then(t => account({ do: 'waiting' }, t)).catch(() => { told = false; }); }   // the owner gets a mail with this person's key
     mode = 'key'; page(); const f = el.querySelector('form');
     f.innerHTML = `<h2>${T('Key haaki', 'Enter your key')}</h2><p>${T('Nimma account ready. LOKK DIGITAL nimma WhatsApp-ge key kaListaare, adanna illi haaki. Ondu sari haakidre saaku.', 'Your account is ready. LOKK DIGITAL will send you a key. Enter it here, only once.')}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
-      <label>Key<input name="key" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="LOKK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button>
+      <label>Key<input name="key" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="LOKK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button>${me.contact ? `<p><a class="g-link" target="_blank" rel="noopener" href="https://wa.me/${me.contact}?text=${encodeURIComponent(T(`Namaste, nanage LOKK Album Maker key beku. Hesaru: ${me.name}, account: ${shown(me.email)}`, `Hello, please send my LOKK Album Maker key. Name: ${me.name}, account: ${shown(me.email)}`))}">${T('Key bandilva? WhatsApp-alli keLi', 'No key yet? Ask on WhatsApp')}</a></p>` : ''}
       <p>${esc(shown(me.email))}</p><div class="g-foot">${phoneOf(me.email) ? `<button type="button" class="g-link" data-g="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button type="button" class="g-link" data-g="out">Log out</button></div>`;
   }
   async function sendKey(f) {
@@ -203,9 +203,9 @@ const Gate = (() => {
     const b = document.createElement('button'); b.id = 'meBtn'; b.title = shown(me.email); b.setAttribute('aria-label', 'Account'); b.textContent = (me.name || me.email)[0].toUpperCase(); document.querySelector('.top').append(b);
     const m = document.createElement('div'); m.id = 'meMenu'; m.hidden = true; document.body.append(m);
     if (me.role === 'owner') { look(b); setInterval(look, 2 * 60e3, b); }
-    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(shown(me.email))}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="users">Users, keys${waiting ? ` (${waiting})` : ''}</button><button data-me="money">Prices, payments</button>` : ''}${phoneOf(me.email) ? `<button data-me="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button data-me="pass">${T('Password badalaayisi', 'Change password')}</button><button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
+    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(shown(me.email))}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="mine">${T('Owner number', 'Owner number')}${me.contact ? ': +' + esc(me.contact) : ''}</button><button data-me="users">Users, keys${waiting ? ` (${waiting})` : ''}</button><button data-me="money">Prices, payments</button>` : ''}${phoneOf(me.email) ? `<button data-me="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button data-me="pass">${T('Password badalaayisi', 'Change password')}</button><button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
     document.addEventListener('click', e => { if (!m.contains(e.target) && e.target !== b) m.hidden = true; });
-    m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : k === 'num' ? (Project.save().catch(() => {}), note = ['', ''], numPage()) : k === 'pass' ? (Project.save().catch(() => {}), mode = 'new', note = ['', ''], page()) : (Project.save().catch(() => {}), shop()); };
+    m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : k === 'mine' ? mine() : k === 'num' ? (Project.save().catch(() => {}), note = ['', ''], numPage()) : k === 'pass' ? (Project.save().catch(() => {}), mode = 'new', note = ['', ''], page()) : (Project.save().catch(() => {}), shop()); };
   }
   const day = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
   /* the owner hears of everybody who logged in and waits for a key */
@@ -233,6 +233,20 @@ const Gate = (() => {
       }
       b.disabled = true; try { await (k === 'new' ? rpc('album_key_new', { who: u.id }) : rpc('album_block', { who: u.id, stop: !!b.dataset.on })); users(); } catch (x) { b.disabled = false; toast(say(x)); }
     };
+  }
+  /* the owner's own number: users who wait for a key get a WhatsApp button to it */
+  function mine() {
+    const m = document.querySelector('#modal');
+    m.innerHTML = `<div class="box"><div class="head"><b>${T('Owner number', 'Owner number')}</b><span class="sp"></span><button data-u="close">✕</button></div>
+      <p class="hint">${T('Key beku antha users ee number-ge WhatsApp maadtaare. Neevu matra idanna badalaayisabahudu, yaavaga bekadru.', 'Users who need a key message this number on WhatsApp. Only you can change it, at any time.')}</p>
+      <div class="uset"><label>${T('Mobile number', 'Mobile number')}<input id="pN" type="text" inputmode="tel" maxlength="20" placeholder="98765 43210" value="${esc((me.contact || '').slice(2))}"></label><button data-u="save" class="primary">Save</button></div></div>`;
+    m.hidden = false; const i = m.querySelector('#pN'); i.focus();
+    const save = async b => {
+      const t = i.value.trim(), n = t ? mobile(t) : ''; if (t && !n) return toast(T('Mobile number 10 digits sariyaagi haaki.', 'Check the 10-digit mobile number.'));
+      b.disabled = true; try { await rpc('album_contact', { p_number: n }); me.contact = n; keep(); m.hidden = true; toast(n ? T(`Owner number save aaythu: +${n}`, `Owner number saved: +${n}`) : T('Number tegedidivi', 'Number removed')); } catch (x) { b.disabled = false; toast(say(x)); }
+    };
+    i.onkeydown = e => { if (e.key === 'Enter') save(m.querySelector('[data-u=save]')); };
+    m.onclick = e => { const b = e.target.closest('[data-u]'); if (e.target === m || (b && b.dataset.u === 'close')) { m.hidden = true; return; } if (b) save(b); };
   }
   async function money() {
     const m = document.querySelector('#modal'); let d; try { d = await rpc('album_owner'); } catch (x) { return toast(say(x)); }
