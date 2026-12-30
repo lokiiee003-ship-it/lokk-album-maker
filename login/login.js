@@ -213,7 +213,7 @@ const Gate = (() => {
     } catch (x) { if (closed(x)) return note = ['', ''], known(), wall(); captcha(); if (mode !== 'new') me = null; tell(say(x)); if (x.code === 'phone_exists' || x.code === 'user_already_exists') { const t = note; mode = 'in'; page(); tell(t[0]); } } finally { go.disabled = false; }
   }
   const home = () => location.origin + location.pathname;
-  const web = () => location.protocol === 'lokk:' ? 'https://lokiiee003-ship-it.github.io/lokk-album-maker/' : home();   // links in e-mails open the website, also from the Windows program
+  const web = () => location.protocol === 'lokk:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://lokiiee003-ship-it.github.io/lokk-album-maker/' : home();   // links in e-mails open the website, also from the Windows program
   const known = () => { localStorage.setItem('lokk-known', '1'); if (!localStorage.getItem(FIRST)) localStorage.setItem(FIRST, me.id); keep(); };
   function enter() { known(); el.classList.add('open'); setTimeout(() => location.reload(), 950); }
 
