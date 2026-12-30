@@ -86,7 +86,9 @@ const Gate = (() => {
       <p>${T('UPI, card, net banking. Pay maadodu Razorpay page-alli. Automatic aagi duddu cut aagalla.', 'UPI, card or net banking on the Razorpay page. Nothing is charged automatically later.')}</p>
       <div class="g-foot"><button type="button" class="g-link" data-g="paid">${lapsed() ? T('Pay maadidini, check maadi', 'I have paid, check now') : T('Album-ge vaapas', 'Back to the album')}</button><button type="button" class="g-link" data-g="out">Log out</button></div>`;
   }
+  let told = false;
   function keyPage() {   // logged in, but the key from LOKK DIGITAL is not entered yet
+    if (!told) { told = true; token().then(t => account({ do: 'waiting' }, t)).catch(() => { told = false; }); }   // the owner gets a mail with this person's key
     mode = 'key'; page(); const f = el.querySelector('form');
     f.innerHTML = `<h2>${T('Key haaki', 'Enter your key')}</h2><p>${T('Nimma account ready. LOKK DIGITAL nimma WhatsApp-ge key kaListaare, adanna illi haaki. Ondu sari haakidre saaku.', 'Your account is ready. LOKK DIGITAL will send you a key. Enter it here, only once.')}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
       <label>Key<input name="key" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="LOKK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button>
