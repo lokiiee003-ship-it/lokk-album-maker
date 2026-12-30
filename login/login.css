@@ -75,3 +75,4 @@ body.g-locked > :not(#gate) { display: none !important; }   /* the tool is not l
 .g-plan { width: 100%; display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; padding: 13px 14px; border: 1.5px solid #cfc6c7; border-radius: 8px; background: #fff; color: #1b1517; font: 500 14px Montserrat, Segoe UI, sans-serif; }
 .g-plan:hover { border-color: #e11d2e; background: #fff6f6; } .g-plan b { font-size: 17px; } .g-plan:disabled { opacity: .6; }
 .uset { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; } .uset label { display: grid; gap: 4px; } .uset .ck { display: flex; align-items: center; } .uset input[type=number] { width: 90px; }
+.g-card .g-key { text-transform: uppercase; letter-spacing: .08em; font-family: ui-monospace, Consolas, monospace; }

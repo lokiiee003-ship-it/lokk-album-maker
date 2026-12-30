@@ -27,8 +27,9 @@ const Gate = (() => {
   };
   const rpc = async (fn, args = {}) => call('/rest/v1/rpc/' + fn, { body: args, token: await token() });
   /* is the account still good? */
-  async function check() { const p = await rpc('album_hello'); if (!p || p.blocked) throw new Err('blocked', 403); Object.assign(me, { name: p.name, role: p.role, ok: Date.now(), charging: p.charging, till2: p.till, plans: p.plans || [] }); keep(); if (!p.open) throw new Err('unpaid', 402); }
+  async function check() { const p = await rpc('album_hello'); if (!p || p.blocked) throw new Err('blocked', 403); Object.assign(me, { name: p.name, role: p.role, ok: Date.now(), charging: p.charging, till2: p.till, plans: p.plans || [], key: p.key !== false }); keep(); if (!me.key) throw new Err('nokey', 402); if (!p.open) throw new Err('unpaid', 402); }
   const lapsed = () => me.charging && me.role !== 'owner' && Date.now() > Date.parse(me.till2);
+  const shut = () => me.key === false || lapsed(), closed = x => x.code === 'unpaid' || x.code === 'nokey', wall = () => me.key === false ? keyPage() : shop();
   const pay = async b => call('/functions/v1/album-pay', { body: b, token: await token() });
   function out(msg) { if (msg) sessionStorage.setItem('lokk-msg', msg); me = null; keep(); location.reload(); }
   async function logout() { try { await Project.save(); } catch (e) { /* nothing open */ } try { await call('/auth/v1/logout?scope=local', { body: {}, token: await token() }); } catch (e) { /* offline */ } out(); }
@@ -79,10 +80,23 @@ const Gate = (() => {
       <p>${T('UPI, card, net banking. Pay maadodu Razorpay page-alli. Automatic aagi duddu cut aagalla.', 'UPI, card or net banking on the Razorpay page. Nothing is charged automatically later.')}</p>
       <div class="g-foot"><button type="button" class="g-link" data-g="paid">${lapsed() ? T('Pay maadidini, check maadi', 'I have paid, check now') : T('Album-ge vaapas', 'Back to the album')}</button><button type="button" class="g-link" data-g="out">Log out</button></div>`;
   }
+  function keyPage() {   // logged in, but the key from LOKK DIGITAL is not entered yet
+    mode = 'key'; page(); const f = el.querySelector('form');
+    f.innerHTML = `<h2>${T('Key haaki', 'Enter your key')}</h2><p>${T('Nimma account ready. LOKK DIGITAL nimage ondu key kaListaare, adanna illi haaki. Ondu sari haakidre saaku.', 'Your account is ready. LOKK DIGITAL will send you a key. Enter it here, only once.')}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
+      <label>Key<input name="key" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="LOKK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button>
+      <p>${esc(me.email)}</p><div class="g-foot"><button type="button" class="g-link" data-g="out">Log out</button></div>`;
+  }
+  async function sendKey(f) {
+    const go = f.querySelector('.g-go'), k = f.key.value.trim(); if (go.disabled) return; if (k.replace(/[^a-z0-9]/gi, '').length < 16) { tell(T('Key poorti haaki: LOKK-XXXX-XXXX-XXXX', 'Enter the whole key: LOKK-XXXX-XXXX-XXXX')); return f.key.focus(); }
+    go.disabled = true; tell('');
+    try { const { state } = await rpc('album_key', { p_key: k }); if (state === 'ok') { await check(); return enter(); } tell(state === 'wait' ? T('Tumba sari tappaagide. 1 gante bittu try maadi.', 'Too many wrong keys. Try again in an hour.') : T('Ee key nimma account-ge sariyilla. Nodi matte haaki.', 'This key is not right for your account. Check it and try again.')); }
+    catch (x) { if (x.code === 'unpaid') return shop(); tell(say(x)); }
+    go.disabled = false;
+  }
   async function shopTap(b) {
     if (b.dataset.g === 'out') return logout(); b.disabled = true; tell('');
     try {
-      if (b.dataset.g === 'buy') { location.href = (await pay({ do: 'buy', plan: b.dataset.plan, back: home() })).url; return; }
+      if (b.dataset.g === 'buy') { location.href = (await pay({ do: 'buy', plan: b.dataset.plan, back: web() })).url; return; }
       await pay({ do: 'check' }).catch(x => { if (x.code !== 'pay_off') throw x; }); await check(); return enter();
     } catch (x) { tell(x.code === 'unpaid' ? T('Payment innu bandilla. Duddu cut aagidre 1-2 nimisha bittu matte check maadi.', 'The payment has not arrived. If money was taken, check again in a minute or two.') : say(x)); }
     b.disabled = false;
@@ -97,13 +111,13 @@ const Gate = (() => {
   }
   function tap(e) {
     const b = e.target.closest('[data-g],[data-gl]'); if (!b) return;
-    if (b.dataset.gl) { localStorage.setItem('lokk-lang', b.dataset.gl); note = ['', '']; return mode === 'pay' ? shop() : page(); }
+    if (b.dataset.gl) { localStorage.setItem('lokk-lang', b.dataset.gl); note = ['', '']; return mode === 'pay' ? shop() : mode === 'key' ? keyPage() : page(); }
     if (['buy', 'paid', 'out'].includes(b.dataset.g)) return shopTap(b);
     if (b.dataset.g === 'eye') { const i = b.previousElementSibling, s = i.type === 'password'; i.type = s ? 'text' : 'password'; b.textContent = s ? T('Mucchu', 'Hide') : T('Torsu', 'Show'); return; }
     mode = b.dataset.g; note = ['', '']; page(); const i = el.querySelector('form input'); if (i) i.focus();
   }
   async function send(e) {
-    e.preventDefault(); const f = e.target, v = n => (f[n] ? f[n].value : ''), email = v('email').trim().toLowerCase(), pass = v('pass'), name = v('name').trim(), go = f.querySelector('.g-go'); if (go.disabled) return;
+    e.preventDefault(); if (mode === 'pay') return; if (mode === 'key') return sendKey(e.target); const f = e.target, v = n => (f[n] ? f[n].value : ''), email = v('email').trim().toLowerCase(), pass = v('pass'), name = v('name').trim(), go = f.querySelector('.g-go'); if (go.disabled) return;
     const bad = (n, m) => { tell(m); f[n].focus(); };
     if (mode === 'up' && name.length < 2) return bad('name', T('Nimma hesaru haaki.', 'Enter your name.'));
     if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) return bad('email', T('Gmail sariyaagi haaki.', 'Check the Gmail address.'));
@@ -115,14 +129,15 @@ const Gate = (() => {
     const sec = human ? { gotrue_meta_security: { captcha_token: human } } : {};
     go.disabled = true; tell('');
     try {
-      if (mode === 'forgot') { await call('/auth/v1/recover?redirect_to=' + encodeURIComponent(home()), { body: { email, ...sec } }); mode = 'in'; note = [T('Link kaLisidivi. Nimma Gmail nodi.', 'Link sent. Check your Gmail.'), ' ok']; return page(); }
+      if (mode === 'forgot') { await call('/auth/v1/recover?redirect_to=' + encodeURIComponent(web()), { body: { email, ...sec } }); mode = 'in'; note = [T('Link kaLisidivi. Nimma Gmail nodi.', 'Link sent. Check your Gmail.'), ' ok']; return page(); }
       if (mode === 'new') { await call('/auth/v1/user', { method: 'PUT', body: { password: pass }, token: await token() }); await check(); return enter(); }
-      const j = mode === 'up' ? await call('/auth/v1/signup?redirect_to=' + encodeURIComponent(home()), { body: { email, password: pass, data: { name }, ...sec } }) : await call('/auth/v1/token?grant_type=password', { body: { email, password: pass, ...sec } });
+      const j = mode === 'up' ? await call('/auth/v1/signup?redirect_to=' + encodeURIComponent(web()), { body: { email, password: pass, data: { name }, ...sec } }) : await call('/auth/v1/token?grant_type=password', { body: { email, password: pass, ...sec } });
       if (!j.access_token) { if (j.identities && !j.identities.length) throw new Err('user_already_exists', 400); mode = 'in'; note = [T('Account ready. Nimma Gmail-ge bandiro link click maadi, aamele log in maadi.', 'Almost done. Open the link sent to your Gmail, then log in.'), ' ok']; return page(); }
       me = null; take(j); await check(); enter();
-    } catch (x) { if (x.code === 'unpaid') return known(), shop(); captcha(); if (mode !== 'new') me = null; tell(say(x)); } finally { go.disabled = false; }
+    } catch (x) { if (closed(x)) return note = ['', ''], known(), wall(); captcha(); if (mode !== 'new') me = null; tell(say(x)); } finally { go.disabled = false; }
   }
   const home = () => location.origin + location.pathname;
+  const web = () => location.protocol === 'lokk:' ? 'https://lokiiee003-ship-it.github.io/lokk-album-maker/' : home();   // links in e-mails open the website, also from the Windows program
   const known = () => { localStorage.setItem('lokk-known', '1'); if (!localStorage.getItem(FIRST)) localStorage.setItem(FIRST, me.id); keep(); };
   function enter() { known(); el.classList.add('open'); setTimeout(() => location.reload(), 950); }
 
@@ -134,17 +149,17 @@ const Gate = (() => {
       const h = new URLSearchParams(location.hash.slice(1)); if (h.has('access_token') || h.has('error_code')) history.replaceState(null, '', home());
       if (h.has('access_token')) {   // came from a link in an e-mail
         try { const t = h.get('access_token'), user = await call('/auth/v1/user', { token: t }); me = null; take({ user, access_token: t, refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 }); page(); if (h.get('type') === 'recovery') { mode = 'new'; return page(); } await check(); return enter(); }
-        catch (x) { if (x.code === 'unpaid') return known(), shop(); me = null; mode = 'in'; note = [say(x), '']; return page(); }
+        catch (x) { if (closed(x)) return known(), wall(); me = null; mode = 'in'; note = [say(x), '']; return page(); }
       }
       if (h.has('error_code')) note = [T('Aa link hale-daagide. Matte try maadi.', 'That link is no longer valid. Try again.'), ''];
       const m = sessionStorage.getItem('lokk-msg'); if (m) { note = [m, '']; sessionStorage.removeItem('lokk-msg'); }
       if (!me) return page();
       if (/[?&]paid/.test(location.search)) { history.replaceState(null, '', home()); me.ok = 0; await pay({ do: 'check' }).catch(() => {}); }
       const bad = x => x.code === 'blocked' || (x.status >= 400 && x.status < 500 && x.status !== 429 && x.status !== 408);
-      const test = async () => { try { await check(); return true; } catch (x) { if (x.code === 'unpaid') { if (el) { shop(); return false; } try { await Project.save(); } catch (e) { /* not open yet */ } if (inside) location.reload(); else shop(); return false; } if (bad(x)) { try { await Project.save(); } catch (e) { /* not open yet */ } out(x.code === 'blocked' ? say(x) : T('Matte log in maadi.', 'Please log in again.')); return false; } return null; } };
+      const test = async () => { try { await check(); return true; } catch (x) { if (closed(x)) { if (el) { wall(); return false; } try { await Project.save(); } catch (e) { /* not open yet */ } if (inside) location.reload(); else wall(); return false; } if (bad(x)) { try { await Project.save(); } catch (e) { /* not open yet */ } out(x.code === 'blocked' ? say(x) : T('Matte log in maadi.', 'Please log in again.')); return false; } return null; } };
       let inside = false;
-      if (Date.now() - (me.ok || 0) < DAY && !lapsed()) { inside = true; when(user); res(); test(); }   // checked within a day: open at once, look again behind it
-      else { const r = await test(); if (r === false) return; if (r === null && Date.now() - (me.ok || 0) > 7 * DAY) { note = [say(new Err('offline')), '']; mode = 'in'; me = null; return page(); } if (lapsed()) return shop(); inside = true; when(user); res(); }
+      if (Date.now() - (me.ok || 0) < DAY && !shut()) { inside = true; when(user); res(); test(); }   // checked within a day: open at once, look again behind it
+      else { const r = await test(); if (r === false) return; if (r === null && Date.now() - (me.ok || 0) > 7 * DAY) { note = [say(new Err('offline')), '']; mode = 'in'; me = null; return page(); } if (shut()) return wall(); inside = true; when(user); res(); }
       setInterval(test, 15 * 60e3);
     };
     start();   // this file is the first thing in the page, so that nobody waits for the big files to see the login
@@ -156,16 +171,31 @@ const Gate = (() => {
   function user() {
     const b = document.createElement('button'); b.id = 'meBtn'; b.title = me.email; b.setAttribute('aria-label', 'Account'); b.textContent = (me.name || me.email)[0].toUpperCase(); document.querySelector('.top').append(b);
     const m = document.createElement('div'); m.id = 'meMenu'; m.hidden = true; document.body.append(m);
-    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(me.email)}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="users">Users</button><button data-me="money">Prices, payments</button>` : ''}<button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
+    if (me.role === 'owner') { look(b); setInterval(look, 2 * 60e3, b); }
+    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(me.email)}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="users">Users, keys${waiting ? ` (${waiting})` : ''}</button><button data-me="money">Prices, payments</button>` : ''}<button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
     document.addEventListener('click', e => { if (!m.contains(e.target) && e.target !== b) m.hidden = true; });
     m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : (Project.save().catch(() => {}), shop()); };
   }
   const day = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+  /* the owner hears of everybody who logged in and waits for a key */
+  let waiting = 0, seen = null; const waits = u => u.role !== 'owner' && !u.blocked && !u.used_at;
+  async function look(b, list) {
+    if (!list) { if (document.hidden && seen) return; try { list = await rpc('album_people'); } catch (x) { return; } }
+    const w = list.filter(waits); waiting = w.length; b.dataset.n = waiting || ''; const fresh = w.filter(u => !(seen || new Set()).has(u.id)); seen = new Set([...(seen || []), ...w.map(u => u.id)]);
+    if (fresh.length) toast(T(`${fresh.map(u => u.name || u.email).slice(0, 3).join(', ')} login aagidaare — avara key ready (Users, keys)`, `${fresh.map(u => u.name || u.email).slice(0, 3).join(', ')} logged in. Their key is ready (Users, keys)`), 7000);
+  }
   async function users() {
-    const m = document.querySelector('#modal'); let list; try { list = await rpc('album_users'); } catch (x) { return toast(say(x)); }
-    m.innerHTML = `<div class="box wide"><div class="head"><b>Users (${list.length})</b><span class="sp"></span><button data-u="close">✕</button></div><table class="utable"><tr><th>${T('Hesaru', 'Name')}</th><th>Gmail</th><th>${T('Serida dina', 'Joined')}</th><th>${T('Kone sari', 'Last seen')}</th><th>${T('Pay varegu', 'Paid until')}</th><th></th></tr>
-      ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${day(u.created_at)}</td><td>${day(u.last_seen)}</td><td>${day(u.paid_until)}</td><td>${u.role === 'owner' ? 'Owner' : `<button data-u="${u.id}" data-on="${u.blocked ? '' : 1}">${u.blocked ? T('Matte bidi', 'Unblock') : 'Block'}</button>`}</td></tr>`).join('')}</table></div>`;
-    m.hidden = false; m.onclick = async e => { const b = e.target.closest('[data-u]'); if (e.target === m || (b && b.dataset.u === 'close')) { m.hidden = true; return; } if (!b) return; b.disabled = true; try { await rpc('album_block', { who: b.dataset.u, stop: !!b.dataset.on }); users(); } catch (x) { b.disabled = false; toast(say(x)); } };
+    const m = document.querySelector('#modal'); let list; try { list = await rpc('album_people'); } catch (x) { return toast(say(x)); }
+    look(document.querySelector('#meBtn'), list.map(u => (seen && seen.add(u.id), u)));
+    const text = u => T(`Namaste ${u.name}, LOKK Album Maker key: ${u.key}\nIlli log in maadi key haaki: ${web()}`, `Hello ${u.name}, your LOKK Album Maker key: ${u.key}\nLog in and enter it here: ${web()}`);
+    m.innerHTML = `<div class="box wide"><div class="head"><b>Users, keys (${list.length})</b><span class="sp"></span><button data-u="close">✕</button></div><p class="hint">${T('Obbobbarige bere bere key. Aa key avara account-alli matra work aagutte.', 'Everybody has a different key. It works only in their own account.')}</p><table class="utable"><tr><th>${T('Hesaru', 'Name')}</th><th>Gmail</th><th>Key</th><th></th><th>${T('Kone sari', 'Last seen')}</th><th>${T('Pay varegu', 'Paid until')}</th><th></th></tr>
+      ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.key ? `<code>${esc(u.key)}</code><br><small class="${waits(u) ? 'wait' : ''}">${u.used_at ? T('Use aagide', 'Used') + ' ' + day(u.used_at) : T('Innu haakilla', 'Not entered yet')}</small>` : ''}</td><td class="kb">${u.key ? `<button data-u="${u.id}" data-k="copy">Copy</button><button data-u="${u.id}" data-k="wa">WhatsApp</button><button data-u="${u.id}" data-k="new" title="${T('Hosa key — hale key nintu hogutte', 'A new key; the old one stops')}">${T('Hosa key', 'New key')}</button>` : ''}</td><td>${day(u.last_seen)}</td><td>${day(u.paid_until)}</td><td>${u.role === 'owner' ? 'Owner' : `<button data-u="${u.id}" data-on="${u.blocked ? '' : 1}">${u.blocked ? T('Matte bidi', 'Unblock') : 'Block'}</button>`}</td></tr>`).join('')}</table></div>`;
+    m.hidden = false; m.onclick = async e => {
+      const b = e.target.closest('[data-u]'); if (e.target === m || (b && b.dataset.u === 'close')) { m.hidden = true; return; } if (!b) return; const u = list.find(x => x.id === b.dataset.u), k = b.dataset.k;
+      if (k === 'copy') { try { await navigator.clipboard.writeText(text(u)); toast(T('Key copy aaythu', 'Key copied')); } catch (x) { toast(u.key, 9000); } return; }
+      if (k === 'wa') { window.open('https://wa.me/?text=' + encodeURIComponent(text(u)), '_blank', 'noopener'); return; }
+      b.disabled = true; try { await (k === 'new' ? rpc('album_key_new', { who: u.id }) : rpc('album_block', { who: u.id, stop: !!b.dataset.on })); users(); } catch (x) { b.disabled = false; toast(say(x)); }
+    };
   }
   async function money() {
     const m = document.querySelector('#modal'); let d; try { d = await rpc('album_owner'); } catch (x) { return toast(say(x)); }
