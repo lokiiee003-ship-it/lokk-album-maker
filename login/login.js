@@ -7,7 +7,7 @@ const Gate = (() => {
   let me = null; try { me = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none */ } if (!me || !me.id || !me.refresh) me = null;
   const keep = () => me ? localStorage.setItem(KEY, JSON.stringify(me)) : localStorage.removeItem(KEY);
   /* the first account of this browser keeps the albums that were made here before there were accounts */
-  const uid = !free && me ? me.id : '', suffix = !uid || localStorage.getItem(FIRST) === uid ? '' : '-' + uid;
+  const uid = !free && me ? me.id : '', suffix = !uid || (window.LokkApp && window.LokkApp.own ? me.role === 'owner' : localStorage.getItem(FIRST) === uid) ? '' : '-' + uid;   // in LOKK DIGITAL's own program they belong to the owner
 
   /* ---------- account server ---------- */
   class Err extends Error { constructor(code, status) { super(code); this.code = code; this.status = status; } }
@@ -111,7 +111,7 @@ const Gate = (() => {
   function keyPage() {   // logged in, but the key from LOKK DIGITAL is not entered yet
     if (!told) { told = true; token().then(t => account({ do: 'waiting' }, t)).catch(() => { told = false; }); }   // the owner gets a mail with this person's key
     mode = 'key'; page(); const f = el.querySelector('form');
-    f.innerHTML = `<h2>${T('Key haaki', 'Enter your key')}</h2><p>${T('Nimma account ready. LOKK DIGITAL nimma WhatsApp-ge key kaListaare, adanna illi haaki. Ondu sari haakidre saaku.', 'Your account is ready. LOKK DIGITAL will send you a key. Enter it here, only once.')}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
+    f.innerHTML = `<h2>${T('Key haaki', 'Enter your key')}</h2><p>${T('Nimma account ready. SMS athava link baralla: LOKK DIGITAL nimma WhatsApp-ge key kaListaare, adanna illi haaki. Ondu sari haakidre saaku.', 'Your account is ready. No SMS or link comes: LOKK DIGITAL sends you a key on WhatsApp. Enter it here, only once.')}</p><div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
       <label>Key<input name="key" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="LOKK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button>${me.contact ? `<p><a class="g-link" target="_blank" rel="noopener" href="https://wa.me/${me.contact}?text=${encodeURIComponent(T(`Namaste, nanage LOKK Album Maker key beku. Hesaru: ${me.name}, account: ${shown(me.email)}`, `Hello, please send my LOKK Album Maker key. Name: ${me.name}, account: ${shown(me.email)}`))}">${T('Key bandilva? WhatsApp-alli keLi', 'No key yet? Ask on WhatsApp')}</a></p>` : ''}
       <p>${esc(shown(me.email))}</p><div class="g-foot">${phoneOf(me.email) ? `<button type="button" class="g-link" data-g="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button type="button" class="g-link" data-g="out">Log out</button></div>`;
   }
@@ -126,7 +126,7 @@ const Gate = (() => {
   let fac = null, after = '', back = '';
   const codeField = () => `<label>${T('App-alli kaaNo 6 number code', 'The 6-digit code in the app')}<input name="code" class="g-key" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456"></label>`;
   const card = (m, h) => { mode = m; page(); const f = el.querySelector('form'); f.innerHTML = h; const i = f.querySelector('input'); if (i) i.focus(); }, msg = () => `<div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>`;
-  const codePage = () => card('code', `<h2>${T('Phone code haaki', 'Enter the phone code')}</h2><p>${T('Nimma phone-alli Authenticator app open maadi.', 'Open the authenticator app on your phone.')}</p>${msg()}${codeField()}<button class="g-go">${T('Open maadi', 'Open')}</button>
+  const codePage = () => card('code', `<h2>${T('Phone code haaki', 'Enter the phone code')}</h2><p>${T('Phone-alli Google Authenticator app open maadi, code alle kaaNutte. SMS baralla.', 'Open Google Authenticator on your phone, the code is there. No SMS comes.')}</p>${msg()}${codeField()}<button class="g-go">${T('Open maadi', 'Open')}</button>
       <div class="g-foot"><button type="button" class="g-link" data-g="lost">${T('Phone illa? Backup code haaki', 'No phone? Use the backup code')}</button><button type="button" class="g-link" data-g="out">Log out</button></div>`);
   const lostPage = () => card('lost', `<h2>${T('Backup code haaki', 'Enter the backup code')}</h2><p>${T('2-step ON maadidaaga bareditta code. Ondu sari matra work aagutte, aamele hosa phone serisi.', 'The code you wrote down when you set up the two steps. It works once, then you add your new phone.')}</p>${msg()}
       <label>Backup code<input name="code" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="BACK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button><div class="g-foot"><button type="button" class="g-link" data-g="back">${T('Vaapas', 'Back')}</button></div>`);
@@ -214,8 +214,8 @@ const Gate = (() => {
   }
   const home = () => location.origin + location.pathname;
   const web = () => location.protocol === 'lokk:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://lokiiee003-ship-it.github.io/lokk-album-maker/' : home();   // links in e-mails open the website, also from the Windows program
-  const known = () => { localStorage.setItem('lokk-known', '1'); if (!localStorage.getItem(FIRST)) localStorage.setItem(FIRST, me.id); keep(); };
-  function enter() { known(); el.classList.add('open'); setTimeout(() => location.reload(), 950); }
+  const known = () => { localStorage.setItem('lokk-known', '1'); keep(); };
+  function enter() { known(); if (!localStorage.getItem(FIRST)) localStorage.setItem(FIRST, me.id); el.classList.add('open'); setTimeout(() => location.reload(), 950); }
 
   /* ---------- start ---------- */
   const when = f => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f();
