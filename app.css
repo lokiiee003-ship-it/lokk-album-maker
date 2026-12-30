@@ -368,3 +368,14 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50
 .cvbox .swatches { align-items: center; }
 .cvbox .swatches input[type=color] { width: 34px; height: 24px; padding: 0; }
 .cvbox button:disabled { opacity: .4; }
+/* collage window */
+.colg { display: flex; gap: 8px; overflow-x: auto; padding: 8px 2px; flex: none; }
+.colc { flex: none; width: 118px; padding: 4px; font-size: 11px; border: 2px solid transparent; }
+.colc.on { border-color: var(--red); }
+.colc .ipv { display: block; }
+.coln { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.istrip.cols { flex: none; }
+.istrip.cols img { cursor: pointer; border: 2px solid transparent; }
+.istrip.cols img.on { border-color: var(--red); }
+.box.col .igrid { align-content: start; }
+.box.col .ifoot .big { width: auto; padding-inline: 28px; }

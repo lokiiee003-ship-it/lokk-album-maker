@@ -7,7 +7,7 @@ const SIZES = {
 const S = { photos: [], spreads: [], assets: new Map(), templates: [], size: { key: '12x36', W: 36, H: 12 },
   per: 'auto', sort: 'story', colorMode: 'auto', theme: '#9b7bd1', cur: null, sel: null, crop: false, tab: 'photos',
   exportDpi: '300', swap: null, pick: new Set(), pside: 'R', pstyle: 'box', multi: [], view: 1, folders: [], fview: '',
-  upMode: localStorage.getItem('lokk-upmode') || 'auto', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') !== '0', smart: localStorage.getItem('lokk-smart') !== '0',
+  upMode: localStorage.getItem('lokk-upflow') || 'collage', nSheets: localStorage.getItem('lokk-nsheets') || '', useTpl: localStorage.getItem('lokk-usetpl') !== '0', smart: localStorage.getItem('lokk-smart') !== '0',
   glock: false, people: [], peopleOn: true, lang: localStorage.getItem('lokk-lang') === 'en' ? 'en' : 'kn' };
 const $ = s => document.querySelector(s);
 const main = $('#main');
@@ -206,14 +206,15 @@ async function addFiles(list, opts = {}) {
   if (small && !same && !back) toast(L('Photos tumba dodda: album-ge 300 DPI print copy save aagutte. Original quality export ivattu ne maadabahudu', 'These photos are very large: a 300 DPI print copy is saved with the album. Full original quality export works until you close this page'), 9000);
   if (skipped.length) toast(`${skipped.length} photo open aaglilla: ${skipped.slice(0, 3).join(', ')}`, 5000);
   if (added.length && S.people.length && People.active()) { try { await People.scan(added); } catch (e) { console.error(e); } }   // so the sheets know who is in them
-  const manual = S.upMode === 'manual' && !opts.noSheets && !opts.folder;
+  const manual = S.upMode === 'manual' && !opts.noSheets && !opts.folder, collage = S.upMode === 'collage' && !opts.noSheets && !opts.folder;
   if (manual && added.length) toast(`${added.length} photos library-ge bandvu. Bekaada photos ✓ maadi → "⤓ Import" ottiri`, 6000);
-  if (!manual && !opts.noSheets && added.length && S.smart && S.upMode !== 'manual') await People.look(added).catch(e => console.error(e));   // to know which photo should be the big one
-  if (manual) { /* library only: you choose which photos go together */ }
+  if (!manual && !opts.noSheets && added.length && S.smart && S.upMode === 'auto') await People.look(added).catch(e => console.error(e));   // to know which photo should be the big one
+  if (manual || collage) { /* library only: you choose which photos go together, or the collage window opens below */ }
   else if (opts.folder && added.length) { added.forEach(id => { S.photos[id].folder = opts.folder; }); snap(true); syncFolderSheet(opts.folder); }
   else if (!opts.noSheets && added.length) { snap(true); makeSheets(added); }
   if (added.length) Project.dirty();
   renderAll();
+  if (collage && added.length) Collage.open(added);
   return added;
 }
 function sortedIds(ids) {
@@ -566,7 +567,8 @@ function renderTabInner() {
       ${S.pick.size ? `<div class="btnrow"><b class="pickinfo">✓ ${S.pick.size}</b>${S.folders.filter(f => f !== F).map(f => `<button class="small" data-fmove="${f}">→ ${f}</button>`).join('')}<button class="small" data-fmove="*new">→ New folder</button>${F ? '<button class="small" data-fmove="">→ Album</button>' : ''}</div>` : ''}
       ${F ? `<div class="fhead"><b>${F}</b> <span class="muted">— ee photos bere sheet-alli, album jothe mix aagalla</span>
         <div class="btnrow"><button id="fSheet">Show its sheet</button><button id="fRen">Rename</button><button id="fDel" class="danger">Folder tegi (photos album-ge)</button></div></div>` : ''}`;
-    const mode = `<div class="upmode"><span class="muted">Upload aadaga:</span><div class="seg"><button class="small${S.upMode === 'auto' ? ' on' : ''}" data-upmode="auto" title="Upload aada takshana sheets thanaagi">Auto sheets</button><button class="small${S.upMode === 'manual' ? ' on' : ''}" data-upmode="manual" title="Photos library-ge maatra; neeve select maadi Import">Manual</button></div></div>
+    const mode = `<div class="upmode"><span class="muted">Upload aadaga:</span><div class="seg"><button class="small${S.upMode === 'collage' ? ' on' : ''}" data-upmode="collage" title="${L('Modalu collage, aamele sheet-ge apply', 'A collage first, then on a sheet')}">▦ Collage</button><button class="small${S.upMode === 'auto' ? ' on' : ''}" data-upmode="auto" title="Upload aada takshana sheets thanaagi">Auto sheets</button><button class="small${S.upMode === 'manual' ? ' on' : ''}" data-upmode="manual" title="Photos library-ge maatra; neeve select maadi Import">Manual</button></div></div>
+      ${Collage.waiting().length ? `<button class="primary big" id="doCollage">▦ ${L("Collage maadi", "Make a collage")} (${S.pick.size ? '✓ ' : ''}${Collage.waiting().length} photos)</button>` : ''}
       ${S.pick.size ? `<button class="primary big" id="doImport">⤓ Import ✓ ${S.pick.size} photos → layout nodi</button>` : S.upMode === 'manual' ? '<p class="hint">Manual: photos-na ✓ (athava Ctrl + click) maadi, aamele <b>⤓ Import</b> button barutte.</p>' : ''}`;
     const nAlb = albumPhotos().length, nN = +S.nSheets || 0;
     const sheetsN = F ? '' : `<div class="nsheets"><div class="btnrow"><label>Ella ${nAlb} photos →</label><input type="number" id="nSheets" min="1" max="${Math.max(1, nAlb)}" value="${nN || ''}" placeholder="eg 15"><label>sheets</label><button class="primary" id="mkN">Design maadi ▶</button></div>
@@ -583,7 +585,8 @@ function renderTabInner() {
       <div class="thumbs">${live.map(p => `<div class="thumb${used.has(p.id) ? '' : ' unused'}" draggable="true" data-photo="${p.id}" title="${p.name} (${p.w}×${p.h})" style="background-image:url(${p.thumb})">${used.has(p.id) ? `<span class="n">${used.get(p.id)}</span>` : ''}<button class="x" data-delphoto="${p.id}" title="Remove this photo">×</button><button class="st${p.star ? ' on' : ''}" data-star="${p.id}" title="${L('Star = ella sheets-alli dodda jaaga', 'Star = big place on its sheet')}">★</button><span class="no">${Act.numOf(p.id)}</span><button class="pk${S.pick.has(p.id) ? ' on' : ''}" data-pick="${p.id}" title="Select for page creation">✓</button></div>`).join('')}</div>`;
     $('#sort').value = S.sort; People.bind(body); if ($('#fillUp')) $('#fillUp').onclick = () => Fill.ask();
     $('#up').onclick = () => $('#filePhotos').click(); $('#upDir').onclick = () => $('#dirPhotos').click();
-    body.querySelectorAll('[data-upmode]').forEach(b => b.onclick = () => { S.upMode = b.dataset.upmode; localStorage.setItem('lokk-upmode', S.upMode); renderTab(); toast(S.upMode === 'manual' ? 'Manual: upload aada photos sheets-ge thanaagi hogalla' : 'Auto: upload aada takshana sheets ready aagutte'); });
+    body.querySelectorAll('[data-upmode]').forEach(b => b.onclick = () => { S.upMode = b.dataset.upmode; localStorage.setItem('lokk-upflow', S.upMode); renderTab(); toast(S.upMode === 'collage' ? L('Upload aadmele modalu collage, aamele sheet', 'After an upload: first the collage, then the sheet') : S.upMode === 'manual' ? 'Manual: upload aada photos sheets-ge thanaagi hogalla' : 'Auto: upload aada takshana sheets ready aagutte'); });
+    if ($('#doCollage')) $('#doCollage').onclick = () => Collage.open(Collage.waiting());
     if ($('#doImport')) $('#doImport').onclick = () => openImport([...S.pick]);
     if ($('#smartOn')) { $('#smartOn').onchange = e => { Smart.setOn(e.target.checked); renderTab(); }; $('#smartAll').onclick = () => Smart.all(); }
     if ($('#mkN')) {
