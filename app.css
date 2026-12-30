@@ -391,5 +391,5 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50
 .tgh { fill: #2f8cff22; stroke: #2f8cff; pointer-events: none; }
 .nopanels .app { grid-template-columns: 1fr !important; } .nopanels :is(.left, .right) { display: none; }
 .keys kbd { font: 12px ui-monospace, Consolas, monospace; background: #0005; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; } .keys td { padding: 4px 8px; }
-#meBtn { position: relative; } #meBtn[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #fff; color: #c00; font: 700 11px/16px system-ui; }
+#meBtn[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #fff; color: #c00; font: 700 11px/16px system-ui; }
 .utable code { font: 13px ui-monospace, Consolas, monospace; white-space: nowrap; user-select: all; } .utable .wait { color: #ffb84d; } .utable .kb button { margin: 2px; }
