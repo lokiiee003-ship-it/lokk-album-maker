@@ -76,3 +76,5 @@ body.g-locked > :not(#gate) { display: none !important; }   /* the tool is not l
 .g-plan:hover { border-color: #e11d2e; background: #fff6f6; } .g-plan b { font-size: 17px; } .g-plan:disabled { opacity: .6; }
 .uset { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; } .uset label { display: grid; gap: 4px; } .uset .ck { display: flex; align-items: center; } .uset input[type=number] { width: 90px; }
 .g-card .g-key { text-transform: uppercase; letter-spacing: .08em; font-family: ui-monospace, Consolas, monospace; }
+.g-qr { display: block; width: 176px; height: 176px; margin: 4px auto 8px; padding: 8px; background: #fff; border: 1px solid #e2d8d9; border-radius: 8px; image-rendering: pixelated; }
+.g-secret { font-family: Consolas, monospace; overflow-wrap: anywhere; user-select: all; } .g-back { margin: 6px 0 14px; padding: 14px 8px; border: 2px dashed #a5152a; border-radius: 8px; text-align: center; font: 700 19px Consolas, monospace; color: #1b1517; user-select: all; }

@@ -27,9 +27,9 @@ const Gate = (() => {
   };
   const rpc = async (fn, args = {}) => call('/rest/v1/rpc/' + fn, { body: args, token: await token() });
   /* is the account still good? */
-  async function check() { const p = await rpc('album_hello'); if (!p || p.blocked) throw new Err('blocked', 403); Object.assign(me, { name: p.name, role: p.role, ok: Date.now(), charging: p.charging, till2: p.till, plans: p.plans || [], key: p.key !== false, contact: p.contact || '' }); keep(); if (!me.key) throw new Err('nokey', 402); if (!p.open) throw new Err('unpaid', 402); }
+  async function check() { const p = await rpc('album_hello'); if (!p || p.blocked) throw new Err('blocked', 403); Object.assign(me, { name: p.name, role: p.role, ok: Date.now(), charging: p.charging, till2: p.till, plans: p.plans || [], key: p.key !== false, contact: p.contact || '', step: p.step || '' }); keep(); if (me.step === 'code') throw new Err('code', 402); if (!me.key) throw new Err('nokey', 402); if (!p.open) throw new Err('unpaid', 402); }
   const lapsed = () => me.charging && me.role !== 'owner' && Date.now() > Date.parse(me.till2);
-  const shut = () => me.key === false || lapsed(), closed = x => x.code === 'unpaid' || x.code === 'nokey', wall = () => me.key === false ? keyPage() : shop();
+  const shut = () => me.key === false || me.step === 'code' || lapsed(), closed = x => ['unpaid', 'nokey', 'code'].includes(x.code), wall = () => me.step === 'code' ? codePage() : me.key === false ? keyPage() : shop();
   /* a mobile number is an account too: it is kept as m<number>@mobile.invalid, which can never receive a mail */
   const mobile = v => { let d = v.replace(/[\s\-().]/g, ''); if (!/^\+?\d+$/.test(d)) return null; d = d.replace(/^\+/, ''); if (/^0\d{10}$/.test(d)) d = d.slice(1); if (d.length === 10) d = '91' + d; return /^91[6-9]\d{9}$/.test(d) ? d : ''; };   // null: not a number, '': a wrong one
   const phoneOf = e => (/^m(\d+)@mobile\.invalid$/.exec(e || '') || [])[1] || '', shown = e => phoneOf(e) ? '+' + phoneOf(e).replace(/^91(\d{5})/, '91 $1 ') : e;
@@ -49,6 +49,9 @@ const Gate = (() => {
     email_exists: T('Ee Gmail-ge account aagle ide. Log in maadi.', 'This Gmail already has an account. Log in.'),
     email_not_confirmed: T('Nimma Gmail-ge bandiro link click maadi, aamele log in maadi.', 'Open the link sent to your Gmail, then log in.'),
     weak_password: T('Password innu strong irali: 8 aksharakkinta jaasti, letters + numbers.', 'Use a stronger password: 8 or more characters, letters and numbers.'),
+    mfa_verification_failed: T('Code tappagide. App-alli eega kaaNo hosa code haaki.', 'The code is not right. Enter the one the app shows now.'),
+    mfa_challenge_expired: T('Code hale-daagide. Hosa code haaki.', 'That code is too old. Enter the new one.'),
+    insufficient_aal: T('Modalu phone code haaki log in maadi.', 'Log in with the phone code first.'),
     same_password: T('Hale password-e haakidira. Bere password haaki.', 'That is the old password. Choose another one.'),
     email_address_invalid: T('Gmail sariyaagi haaki.', 'Check the Gmail address.'),
     pay_off: T('Payment innu shuru aagilla. LOKK DIGITAL-ge contact maadi.', 'Payment is not open yet. Contact LOKK DIGITAL.'),
@@ -119,6 +122,47 @@ const Gate = (() => {
     catch (x) { if (x.code === 'unpaid') return shop(); tell(say(x)); }
     go.disabled = false;
   }
+  /* ---------- two steps for the owner: the password and a code from an app on the phone ---------- */
+  let fac = null, after = '', back = '';
+  const codeField = () => `<label>${T('App-alli kaaNo 6 number code', 'The 6-digit code in the app')}<input name="code" class="g-key" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456"></label>`;
+  const card = (m, h) => { mode = m; page(); const f = el.querySelector('form'); f.innerHTML = h; const i = f.querySelector('input'); if (i) i.focus(); }, msg = () => `<div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>`;
+  const codePage = () => card('code', `<h2>${T('Phone code haaki', 'Enter the phone code')}</h2><p>${T('Nimma phone-alli Authenticator app open maadi.', 'Open the authenticator app on your phone.')}</p>${msg()}${codeField()}<button class="g-go">${T('Open maadi', 'Open')}</button>
+      <div class="g-foot"><button type="button" class="g-link" data-g="lost">${T('Phone illa? Backup code haaki', 'No phone? Use the backup code')}</button><button type="button" class="g-link" data-g="out">Log out</button></div>`);
+  const lostPage = () => card('lost', `<h2>${T('Backup code haaki', 'Enter the backup code')}</h2><p>${T('2-step ON maadidaaga bareditta code. Ondu sari matra work aagutte, aamele hosa phone serisi.', 'The code you wrote down when you set up the two steps. It works once, then you add your new phone.')}</p>${msg()}
+      <label>Backup code<input name="code" class="g-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="BACK-XXXX-XXXX-XXXX"></label><button class="g-go">${T('Open maadi', 'Open')}</button><div class="g-foot"><button type="button" class="g-link" data-g="back">${T('Vaapas', 'Back')}</button></div>`);
+  async function setupPage() {
+    try {
+      if (!fac) { const t = await token(), u = await call('/auth/v1/user', { token: t }); for (const x of u.factors || []) if (x.status !== 'verified') await call('/auth/v1/factors/' + x.id, { method: 'DELETE', token: t });
+        fac = await call('/auth/v1/factors', { token: t, body: { factor_type: 'totp', friendly_name: 'phone ' + Date.now(), issuer: 'LOKK Album Maker' } }); }
+    } catch (x) { if (typeof toast === 'function') toast(say(x)); return; }
+    card('setup', `<h2>${T('2-step login ON maadi', 'Turn on two-step login')}</h2><p>${T('1. Phone-alli <b>Google Authenticator</b> app install maadi.<br>2. App-alli <b>+</b> otti, ee QR code scan maadi.', '1. Install <b>Google Authenticator</b> on your phone.<br>2. In the app press <b>+</b> and scan this QR code.')}</p>
+      <img class="g-qr" alt="QR code" src="data:image/svg+xml,${encodeURIComponent(fac.totp.qr_code.replace(/^data:image\/svg\+xml;utf-8,/, ''))}"><p class="g-safe">${T('Scan aagade idre ee key type maadi', 'If it does not scan, type this key')}: <b class="g-secret">${esc(fac.totp.secret.replace(/(.{4})/g, '$1 ').trim())}</b></p>${msg()}${codeField()}<button class="g-go">${T('ON maadi', 'Turn on')}</button>
+      <div class="g-foot"><button type="button" class="g-link" data-g="back">${T('Aamele maadtini', 'Later')}</button></div>`);
+  }
+  const savePage = () => card('saved', `<h2>${T('Backup code bareditkoLLi', 'Write down the backup code')}</h2><p>${T('Phone kaLedre idondre daari. Ee code matte kaaNisalla. Paper-alli baredu safe aagi idi, yaarigu kodabedi.', 'If you lose the phone, this is the only way in. It is not shown again. Keep it on paper and give it to nobody.')}</p><div class="g-back">${esc(back)}</div>${msg()}<button class="g-go">${T('Bareditkonde, mugisi', 'I wrote it down')}</button>`);
+  async function sendStep(f) {
+    const go = f.querySelector('.g-go'); if (go.disabled) return; const t0 = f.code ? f.code.value.trim() : '', num = t0.replace(/\s/g, '');
+    if (mode === 'saved') { back = ''; await check().catch(() => {}); return enter(); }
+    if (mode !== 'lost' && !/^\d{6}$/.test(num)) { tell(T('6 number code haaki.', 'Enter the 6 digits.')); return f.code.focus(); }
+    if (mode === 'lost' && t0.replace(/[^a-z0-9]/gi, '').length < 16) { tell(T('Code poorti haaki: BACK-XXXX-XXXX-XXXX', 'Enter the whole code: BACK-XXXX-XXXX-XXXX')); return f.code.focus(); }
+    go.disabled = true; tell('');
+    try {
+      if (mode === 'lost') {
+        const { state } = await rpc('album_backup', { p_code: t0 });
+        if (state !== 'ok') { tell(state === 'wait' ? T('Tumba sari tappaagide. 1 gante bittu try maadi.', 'Too many wrong codes. Try again in an hour.') : T('Backup code tappagide.', 'The backup code is not right.')); go.disabled = false; return; }
+        sessionStorage.removeItem('lokk-step');
+      } else {
+        const t = await token(), id = mode === 'setup' ? fac.id : ((await call('/auth/v1/user', { token: t })).factors || []).filter(x => x.status === 'verified').map(x => x.id)[0], c = await call(`/auth/v1/factors/${id}/challenge`, { token: t, body: {} });
+        take(await call(`/auth/v1/factors/${id}/verify`, { token: t, body: { challenge_id: c.id, code: num } })); keep();
+        if (mode === 'setup') { fac = null; note = ['', '']; back = await rpc('album_backup_new'); return savePage(); }
+      }
+      if (after === 'new') { after = ''; mode = 'new'; note = ['', '']; return page(); }
+      await check(); return enter();
+    } catch (x) { tell(say(x)); if (f.code) { f.code.value = ''; f.code.focus(); } }
+    go.disabled = false;
+  }
+  async function newBack() { try { back = await rpc('album_backup_new'); note = ['', '']; savePage(); } catch (x) { toast(say(x)); } }
+  const steps = { code: codePage, lost: lostPage, setup: setupPage, saved: savePage };
   async function shopTap(b) {
     if (b.dataset.g === 'out') return logout(); b.disabled = true; tell('');
     try {
@@ -137,15 +181,16 @@ const Gate = (() => {
   }
   function tap(e) {
     const b = e.target.closest('[data-g],[data-gl]'); if (!b) return;
-    if (b.dataset.gl) { localStorage.setItem('lokk-lang', b.dataset.gl); note = ['', '']; return mode === 'pay' ? shop() : mode === 'key' ? keyPage() : mode === 'num' ? numPage() : page(); }
+    if (b.dataset.gl) { localStorage.setItem('lokk-lang', b.dataset.gl); note = ['', '']; return steps[mode] ? steps[mode]() : mode === 'pay' ? shop() : mode === 'key' ? keyPage() : mode === 'num' ? numPage() : page(); }
     if (['buy', 'paid', 'out'].includes(b.dataset.g)) return shopTap(b);
     if (b.dataset.g === 'num') { note = ['', '']; return numPage(); }
+    if (b.dataset.g === 'lost') { note = ['', '']; return lostPage(); }
     if (b.dataset.g === 'back') return location.reload();
     if (b.dataset.g === 'eye') { const i = b.previousElementSibling, s = i.type === 'password'; i.type = s ? 'text' : 'password'; b.textContent = s ? T('Mucchu', 'Hide') : T('Torsu', 'Show'); return; }
     mode = b.dataset.g; note = ['', '']; page(); const i = el.querySelector('form input'); if (i) i.focus();
   }
   async function send(e) {
-    e.preventDefault(); if (mode === 'pay') return; if (mode === 'key') return sendKey(e.target); if (mode === 'num') return sendNum(e.target); const f = e.target, v = n => (f[n] ? f[n].value : ''), typed = v('email').trim().toLowerCase(), num = mobile(typed), email = num ? `m${num}@mobile.invalid` : typed, pass = v('pass'), name = v('name').trim(), go = f.querySelector('.g-go'); if (go.disabled) return;
+    e.preventDefault(); if (mode === 'pay') return; if (steps[mode]) return sendStep(e.target); if (mode === 'key') return sendKey(e.target); if (mode === 'num') return sendNum(e.target); const f = e.target, v = n => (f[n] ? f[n].value : ''), typed = v('email').trim().toLowerCase(), num = mobile(typed), email = num ? `m${num}@mobile.invalid` : typed, pass = v('pass'), name = v('name').trim(), go = f.querySelector('.g-go'); if (go.disabled) return;
     const bad = (n, m) => { tell(m); f[n].focus(); };
     if (mode === 'up' && name.length < 2) return bad('name', T('Nimma hesaru haaki.', 'Enter your name.'));
     if (f.email && num === '') return bad('email', T('Mobile number 10 digits sariyaagi haaki.', 'Check the 10-digit mobile number.'));
@@ -179,7 +224,7 @@ const Gate = (() => {
     const start = async () => {
       const h = new URLSearchParams(location.hash.slice(1)); if (h.has('access_token') || h.has('error_code')) history.replaceState(null, '', home());
       if (h.has('access_token')) {   // came from a link in an e-mail
-        try { const t = h.get('access_token'), user = await call('/auth/v1/user', { token: t }); me = null; take({ user, access_token: t, refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 }); page(); if (h.get('type') === 'recovery') { mode = 'new'; return page(); } await check(); return enter(); }
+        try { const t = h.get('access_token'), user = await call('/auth/v1/user', { token: t }); me = null; take({ user, access_token: t, refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 }); page(); if (h.get('type') === 'recovery') { try { await check(); } catch (x) { if (x.code === 'code') { after = 'new'; return codePage(); } if (!closed(x)) throw x; } mode = 'new'; return page(); } await check(); return enter(); }
         catch (x) { if (closed(x)) return known(), wall(); me = null; mode = 'in'; note = [say(x), '']; return page(); }
       }
       if (h.has('error_code')) note = [T('Aa link hale-daagide. Matte try maadi.', 'That link is no longer valid. Try again.'), ''];
@@ -187,7 +232,7 @@ const Gate = (() => {
       if (!me) return page();
       if (/[?&]paid/.test(location.search)) { history.replaceState(null, '', home()); me.ok = 0; await pay({ do: 'check' }).catch(() => {}); }
       const bad = x => x.code === 'blocked' || (x.status >= 400 && x.status < 500 && x.status !== 429 && x.status !== 408);
-      const test = async () => { try { await check(); return true; } catch (x) { if (closed(x)) { if (el) { wall(); return false; } try { await Project.save(); } catch (e) { /* not open yet */ } if (inside) location.reload(); else wall(); return false; } if (bad(x)) { try { await Project.save(); } catch (e) { /* not open yet */ } out(x.code === 'blocked' ? say(x) : T('Matte log in maadi.', 'Please log in again.')); return false; } return null; } };
+      const test = async () => { try { await check(); if (inside && me.role === 'owner' && me.step === 'none' && !el && !sessionStorage.getItem('lokk-step')) { sessionStorage.setItem('lokk-step', '1'); setupPage(); } return true; } catch (x) { if (closed(x)) { if (el) { wall(); return false; } try { await Project.save(); } catch (e) { /* not open yet */ } if (inside) location.reload(); else wall(); return false; } if (bad(x)) { try { await Project.save(); } catch (e) { /* not open yet */ } out(x.code === 'blocked' ? say(x) : T('Matte log in maadi.', 'Please log in again.')); return false; } return null; } };
       let inside = false;
       if (Date.now() - (me.ok || 0) < DAY && !shut()) { inside = true; when(user); res(); test(); }   // checked within a day: open at once, look again behind it
       else { const r = await test(); if (r === false) return; if (r === null && Date.now() - (me.ok || 0) > 7 * DAY) { note = [say(new Err('offline')), '']; mode = 'in'; me = null; return page(); } if (shut()) return wall(); inside = true; when(user); res(); }
@@ -203,9 +248,9 @@ const Gate = (() => {
     const b = document.createElement('button'); b.id = 'meBtn'; b.title = shown(me.email); b.setAttribute('aria-label', 'Account'); b.textContent = (me.name || me.email)[0].toUpperCase(); document.querySelector('.top').append(b);
     const m = document.createElement('div'); m.id = 'meMenu'; m.hidden = true; document.body.append(m);
     if (me.role === 'owner') { look(b); setInterval(look, 2 * 60e3, b); }
-    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(shown(me.email))}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="mine">${T('Owner number', 'Owner number')}${me.contact ? ': +' + esc(me.contact) : ''}</button><button data-me="users">Users, keys${waiting ? ` (${waiting})` : ''}</button><button data-me="money">Prices, payments</button>` : ''}${phoneOf(me.email) ? `<button data-me="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button data-me="pass">${T('Password badalaayisi', 'Change password')}</button><button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
+    b.onclick = () => { m.innerHTML = `<b>${esc(me.name)}</b><span>${esc(shown(me.email))}${me.role === 'owner' ? ' · Owner' : ''}</span>${me.charging && me.role !== 'owner' ? `<span>${T('Kone dina', 'Until')}: ${day(me.till2)}</span><button data-me="more">${T('Plan extend maadi', 'Extend plan')}</button>` : ''}${me.role === 'owner' ? `<button data-me="mine">${T('Owner number', 'Owner number')}${me.contact ? ': +' + esc(me.contact) : ''}</button><button data-me="users">Users, keys${waiting ? ` (${waiting})` : ''}</button><button data-me="money">Prices, payments</button>${me.step === 'ok' ? `<button data-me="newback">${T('2-step ON · hosa backup code', 'Two steps ON · new backup code')}</button>` : `<button data-me="step">${T('2-step login ON maadi', 'Turn on two-step login')}</button>`}` : ''}${phoneOf(me.email) ? `<button data-me="num">${T('Number badalaayisi', 'Change number')}</button>` : ''}<button data-me="pass">${T('Password badalaayisi', 'Change password')}</button><button data-me="out">Log out</button>`; m.hidden = !m.hidden; };
     document.addEventListener('click', e => { if (!m.contains(e.target) && e.target !== b) m.hidden = true; });
-    m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : k === 'mine' ? mine() : k === 'num' ? (Project.save().catch(() => {}), note = ['', ''], numPage()) : k === 'pass' ? (Project.save().catch(() => {}), mode = 'new', note = ['', ''], page()) : (Project.save().catch(() => {}), shop()); };
+    m.onclick = e => { const k = e.target.dataset.me; if (!k) return; m.hidden = true; k === 'out' ? logout() : k === 'users' ? users() : k === 'money' ? money() : k === 'mine' ? mine() : k === 'step' ? (Project.save().catch(() => {}), note = ['', ''], setupPage()) : k === 'newback' ? (Project.save().catch(() => {}), newBack()) : k === 'num' ? (Project.save().catch(() => {}), note = ['', ''], numPage()) : k === 'pass' ? (Project.save().catch(() => {}), mode = 'new', note = ['', ''], page()) : (Project.save().catch(() => {}), shop()); };
   }
   const day = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
   /* the owner hears of everybody who logged in and waits for a key */
