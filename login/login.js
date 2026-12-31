@@ -65,12 +65,12 @@ const Gate = (() => {
   function page() {
     if (!el) { el = document.createElement('div'); el.id = 'gate'; document.body.append(el); document.title = 'LOKK Album Maker · Login'; document.body.classList.add('g-locked');
       el.innerHTML = '<div class="g-brand"><b>LOKK</b>Album Maker</div><div class="g-lang" role="group" aria-label="Language"></div><div class="g-wrap"><div class="g-stage" aria-hidden="true"></div><form class="g-card" novalidate></form></div>';
-      book = LoginBook(el.querySelector('.g-stage')); el.querySelector('form').addEventListener('submit', send); el.addEventListener('click', tap); for (const k of ['keydown', 'keyup', 'paste', 'drop']) el.addEventListener(k, e => e.stopPropagation()); }
+      book = LoginBook(el.querySelector('.g-stage')); el.querySelector('form').addEventListener('submit', send); el.addEventListener('click', tap); el.addEventListener('input', goText); for (const k of ['keydown', 'keyup', 'paste', 'drop']) el.addEventListener(k, e => e.stopPropagation()); }
     el.querySelector('.g-lang').innerHTML = [['en', 'English'], ['kn', 'Kanglish']].map(([k, n]) => `<button type="button" data-gl="${k}" class="${(k === 'en') === L0() ? 'on' : ''}">${n}</button>`).join('');
     const f = el.querySelector('form'), old = Object.fromEntries(new FormData(f)), up = mode === 'up', set = mode === 'new', ask = mode === 'forgot';
     const pw = (n, l, ac) => `<label>${l}<span class="g-pw"><input name="${n}" type="password" autocomplete="${ac}" maxlength="72"><button type="button" data-g="eye">${T('Torsu', 'Show')}</button></span></label>`;
     f.innerHTML = `<h2>${up ? T('Hosa account maadi', 'Create your account') : set ? T('Hosa password haaki', 'Set a new password') : ask ? T('Password maretira?', 'Forgot your password?') : T('Log in maadi', 'Log in')}</h2>
-      <p>${up ? T('Nimma photos-inda album design maadoke shuru maadi.', 'Start designing albums with your photos.') : set ? T('Mundina sari ee password use maadi.', 'You will use this password from now on.') : ask ? C.mail ? T('Gmail account aadre Gmail haaki, link kaListivi. Mobile number account aadre LOKK DIGITAL-ge WhatsApp maadi, avaru hosa password kodtaare.', 'With a Gmail account, enter your Gmail and we will send a link. With a mobile number, message LOKK DIGITAL and they will give you a new password.') : T('LOKK DIGITAL-ge contact maadi, avaru nimma account sari maadi kodtaare.', 'Contact LOKK DIGITAL and they will help with your account.') : T('Nimma albums nimage kaaytive.', 'Your albums are waiting for you.')}</p>
+      <p>${up ? T('Nimma photos-inda album design maadoke shuru maadi.', 'Start designing albums with your photos.') : set ? T('Mundina sari ee password use maadi.', 'You will use this password from now on.') : ask ? C.mail ? T('Gmail account aadre Gmail haaki, link kaListivi. Mobile number account aadre number haaki, WhatsApp open aagutte: alli Send ottidre LOKK DIGITAL nimma WhatsApp-ge hosa password kaListaare.', 'With a Gmail account, enter your Gmail and we will send a link. With a mobile number, enter it and WhatsApp opens: press Send there, and LOKK DIGITAL sends a new password to your WhatsApp.') : T('LOKK DIGITAL-ge contact maadi, avaru nimma account sari maadi kodtaare.', 'Contact LOKK DIGITAL and they will help with your account.') : T('Nimma albums nimage kaaytive.', 'Your albums are waiting for you.')}</p>
       <div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
       ${up ? `<label>${T('Hesaru', 'Name')}<input name="name" autocomplete="name" maxlength="60"></label>` : ''}
       ${set || (ask && !C.mail) ? '' : `<label>${T('Mobile number athava Gmail', 'Mobile number or Gmail')}<input name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" placeholder="98765 43210"></label>`}
@@ -80,7 +80,7 @@ const Gate = (() => {
       ${set ? `<div class="g-foot"><button type="button" class="g-link" data-g="back">${T('Beda, vaapas', 'Cancel')}</button></div>` : `<div class="g-foot"><button type="button" class="g-link" data-g="${up || ask ? 'in' : 'up'}">${up ? T('Account ide? Log in maadi', 'Have an account? Log in') : ask ? T('Log in-ge vaapas', 'Back to log in') : T('Hosa account maadi', 'Create an account')}</button>${up || ask ? '' : `<button type="button" class="g-link" data-g="forgot">${T('Password maretira?', 'Forgot password?')}</button>`}</div>`}
       <p class="g-safe">${T('Nimma photos nimma computer-alle irutte. Website-ge upload aagalla, bereyavarige kaaNalla.', 'Your photos stay on your computer. They are not uploaded, and nobody else can see them.')}</p>`;
     for (const k in old) if (f[k]) f[k].value = old[k];
-    captcha();
+    captcha(); if (ask) { goText(); askHelp(); }
   }
   const rs = p => '₹' + (p / 100).toLocaleString('en-IN');
   function shop() {   // logged in, but the time is over
@@ -173,6 +173,10 @@ const Gate = (() => {
   }
   function tell(m, ok) { note = [m, ok ? ' ok' : '']; const b = el.querySelector('.g-msg'); b.className = 'g-msg' + note[1]; b.textContent = m; }
   /* human check (Cloudflare Turnstile), used when C.human holds its public key; the account server refuses logins without it */
+  /* the WhatsApp number of LOKK DIGITAL for a forgotten password; the owner changes it under "Owner number" */
+  let help = '';
+  const askHelp = () => call('/rest/v1/rpc/album_help', { body: {} }).then(n => { help = /^\d{10,15}$/.test(n) ? n : ''; goText(); }).catch(() => {});
+  function goText() { const f = el && el.querySelector('form'), b = f && f.querySelector('.g-go'); if (mode !== 'forgot' || !b || !f.email) return; const wa = !!(help && mobile(f.email.value.trim())); b.classList.toggle('wa', wa); b.textContent = wa ? T('WhatsApp-alli hosa password keLi', 'Ask for a new password on WhatsApp') : T('Link kaLsi', 'Send link'); }
   let human = '';
   function captcha() {
     const d = el && el.querySelector('.g-human'); human = ''; if (!d) return;
@@ -194,7 +198,12 @@ const Gate = (() => {
     const bad = (n, m) => { tell(m); f[n].focus(); };
     if (mode === 'up' && name.length < 2) return bad('name', T('Nimma hesaru haaki.', 'Enter your name.'));
     if (f.email && num === '') return bad('email', T('Mobile number 10 digits sariyaagi haaki.', 'Check the 10-digit mobile number.'));
-    if (mode === 'forgot' && num) return tell(T('Mobile number account-ge LOKK DIGITAL hosa password kodtaare. Avarige WhatsApp maadi.', 'For a mobile number account LOKK DIGITAL gives a new password. Send them a message.'));
+    if (mode === 'forgot' && num) {   // no SMS exists: the person asks from their own WhatsApp, the owner answers with "Hosa password"
+      if (num === help) return bad('email', T('Idu LOKK DIGITAL number. Owner aadre nimma Gmail haaki.', 'This is the number of LOKK DIGITAL. If you are the owner, enter your Gmail.'));
+      if (!help) { askHelp(); return tell(T('Mobile number account-ge LOKK DIGITAL hosa password kodtaare. Avarige WhatsApp maadi.', 'For a mobile number account LOKK DIGITAL gives a new password. Send them a message.')); }
+      window.open(`https://wa.me/${help}?text=` + encodeURIComponent(T(`Namaste, nanna LOKK Album Maker password maretide. Account number: ${shown(email)}. Hosa password kaLisi.`, `Hello, I forgot my LOKK Album Maker password. Account number: ${shown(email)}. Please send me a new one.`)), '_blank', 'noopener');
+      return tell(T('WhatsApp-alli message ready ide, Send otti. Hosa password nimma WhatsApp-ge barutte.', 'The message is ready in WhatsApp, press Send. The new password comes to your WhatsApp.'), 1);
+    }
     if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) return bad('email', T('Mobile number athava Gmail sariyaagi haaki.', 'Check the mobile number or Gmail.'));
     if (mode === 'up' && !num && !/@(gmail|googlemail)\.com$/.test(email)) return bad('email', T('Mobile number athava Gmail beku.', 'Use a mobile number or a Gmail address.'));
     if ((mode === 'up' || mode === 'new') && (pass.length < 8 || !/[a-z]/i.test(pass) || !/\d/.test(pass))) return bad('pass', T('Password 8 aksharakkinta jaasti, letters + numbers irali.', 'Use 8 or more characters, with letters and numbers.'));
