@@ -1298,7 +1298,7 @@ main.addEventListener('dblclick', e => {
 });
 /* ---------- sheet view zoom ---------- */
 function setView(z, e) {
-  z = clamp(Math.round(z * 100) / 100, .5, 4);
+  z = clamp(Math.round(z * 100) / 100, .25, 8);
   const r = main.getBoundingClientRect(), ax = e ? e.clientX - r.left : r.width / 2, ay = e ? e.clientY - r.top : r.height / 2;
   const fx = (main.scrollLeft + ax) / main.scrollWidth, fy = (main.scrollTop + ay) / main.scrollHeight;
   S.view = z; main.style.setProperty('--vz', z);
@@ -1315,7 +1315,7 @@ function initView() {
   $('#vzCur').onclick = () => { const sec = main.querySelector(`.sheet[data-sid="${S.cur}"]`); if (sec) { setView(Math.max(1, (main.clientHeight - 60) / sec.querySelector('.paper').offsetHeight * S.view)); sec.scrollIntoView({ block: 'start' }); } };
 }
 main.addEventListener('wheel', e => {
-  if (e.ctrlKey || e.metaKey) { e.preventDefault(); setView(S.view * Math.pow(1.0015, -e.deltaY), e); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) { e.preventDefault(); setView(S.view * Math.pow(1.0015, -e.deltaY), e); return; }   // as in Photoshop: Ctrl or Alt + wheel
   const g = hitItem(e), it = selItem(), on = g && S.crop && S.multi.length && cropped().find(i => i.id === g.dataset.id);
   if (on) { e.preventDefault(); snap(); const f = Math.pow(1.1, -e.deltaY / 100); (S.cropOne ? [on] : cropped()).forEach(i => { i.zoom = clamp(i.zoom * f, 1, 4); }); drawSheet(curSp()); return; }
   if (!g || !it || g.dataset.id !== it.id || it.kind !== 'photo' || !(S.crop || it.lock)) return;
