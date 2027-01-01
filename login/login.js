@@ -70,7 +70,7 @@ const Gate = (() => {
     const f = el.querySelector('form'), old = Object.fromEntries(new FormData(f)), up = mode === 'up', set = mode === 'new', ask = mode === 'forgot';
     const pw = (n, l, ac) => `<label>${l}<span class="g-pw"><input name="${n}" type="password" autocomplete="${ac}" maxlength="72"><button type="button" data-g="eye">${T('Torsu', 'Show')}</button></span></label>`;
     f.innerHTML = `<h2>${up ? T('Hosa account maadi', 'Create your account') : set ? T('Hosa password haaki', 'Set a new password') : ask ? T('Password maretira?', 'Forgot your password?') : T('Log in maadi', 'Log in')}</h2>
-      <p>${up ? T('Nimma photos-inda album design maadoke shuru maadi.', 'Start designing albums with your photos.') : set ? T('Mundina sari ee password use maadi.', 'You will use this password from now on.') : ask ? C.mail ? T('Gmail account aadre Gmail haaki, link kaListivi. Mobile number account aadre number haaki, WhatsApp open aagutte: alli Send ottidre LOKK DIGITAL nimma WhatsApp-ge hosa password kaListaare.', 'With a Gmail account, enter your Gmail and we will send a link. With a mobile number, enter it and WhatsApp opens: press Send there, and LOKK DIGITAL sends a new password to your WhatsApp.') : T('LOKK DIGITAL-ge contact maadi, avaru nimma account sari maadi kodtaare.', 'Contact LOKK DIGITAL and they will help with your account.') : T('Nimma albums nimage kaaytive.', 'Your albums are waiting for you.')}</p>
+      <p>${up ? T('Nimma photos-inda album design maadoke shuru maadi.', 'Start designing albums with your photos.') : set ? T('Mundina sari ee password use maadi.', 'You will use this password from now on.') : ask ? C.mail ? T('Gmail account aadre Gmail haaki, link kaListivi. Mobile number account aadre number haaki, LOKK DIGITAL nimma WhatsApp-ge hosa password kaListaare.', 'With a Gmail account, enter your Gmail and we will send a link. With a mobile number, enter it and LOKK DIGITAL sends a new password to your WhatsApp.') : T('LOKK DIGITAL-ge contact maadi, avaru nimma account sari maadi kodtaare.', 'Contact LOKK DIGITAL and they will help with your account.') : T('Nimma albums nimage kaaytive.', 'Your albums are waiting for you.')}</p>
       <div class="g-msg${note[1]}" role="alert">${esc(note[0])}</div>
       ${up ? `<label>${T('Hesaru', 'Name')}<input name="name" autocomplete="name" maxlength="60"></label>` : ''}
       ${set || (ask && !C.mail) ? '' : `<label>${T('Mobile number athava Gmail', 'Mobile number or Gmail')}<input name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" placeholder="98765 43210"></label>`}
@@ -80,7 +80,7 @@ const Gate = (() => {
       ${set ? `<div class="g-foot"><button type="button" class="g-link" data-g="back">${T('Beda, vaapas', 'Cancel')}</button></div>` : `<div class="g-foot"><button type="button" class="g-link" data-g="${up || ask ? 'in' : 'up'}">${up ? T('Account ide? Log in maadi', 'Have an account? Log in') : ask ? T('Log in-ge vaapas', 'Back to log in') : T('Hosa account maadi', 'Create an account')}</button>${up || ask ? '' : `<button type="button" class="g-link" data-g="forgot">${T('Password maretira?', 'Forgot password?')}</button>`}</div>`}
       <p class="g-safe">${T('Nimma photos nimma computer-alle irutte. Website-ge upload aagalla, bereyavarige kaaNalla.', 'Your photos stay on your computer. They are not uploaded, and nobody else can see them.')}</p>`;
     for (const k in old) if (f[k]) f[k].value = old[k];
-    captcha(); if (ask) { goText(); askHelp(); }
+    captcha(); goText();
   }
   const rs = p => '₹' + (p / 100).toLocaleString('en-IN');
   function shop() {   // logged in, but the time is over
@@ -173,10 +173,7 @@ const Gate = (() => {
   }
   function tell(m, ok) { note = [m, ok ? ' ok' : '']; const b = el.querySelector('.g-msg'); b.className = 'g-msg' + note[1]; b.textContent = m; }
   /* human check (Cloudflare Turnstile), used when C.human holds its public key; the account server refuses logins without it */
-  /* the WhatsApp number of LOKK DIGITAL for a forgotten password; the owner changes it under "Owner number" */
-  let help = '';
-  const askHelp = () => call('/rest/v1/rpc/album_help', { body: {} }).then(n => { help = /^\d{10,15}$/.test(n) ? n : ''; goText(); }).catch(() => {});
-  function goText() { const f = el && el.querySelector('form'), b = f && f.querySelector('.g-go'); if (mode !== 'forgot' || !b || !f.email) return; const wa = !!(help && mobile(f.email.value.trim())); b.classList.toggle('wa', wa); b.textContent = wa ? T('WhatsApp-alli hosa password keLi', 'Ask for a new password on WhatsApp') : T('Link kaLsi', 'Send link'); }
+  function goText() { const f = el && el.querySelector('form'), b = f && f.querySelector('.g-go'); if (mode === 'forgot' && b && f.email) b.textContent = mobile(f.email.value.trim()) ? T('Hosa password keLi', 'Ask for a new password') : T('Link kaLsi', 'Send link'); }
   let human = '';
   function captcha() {
     const d = el && el.querySelector('.g-human'); human = ''; if (!d) return;
@@ -198,11 +195,10 @@ const Gate = (() => {
     const bad = (n, m) => { tell(m); f[n].focus(); };
     if (mode === 'up' && name.length < 2) return bad('name', T('Nimma hesaru haaki.', 'Enter your name.'));
     if (f.email && num === '') return bad('email', T('Mobile number 10 digits sariyaagi haaki.', 'Check the 10-digit mobile number.'));
-    if (mode === 'forgot' && num) {   // no SMS exists: the person asks from their own WhatsApp, the owner answers with "Hosa password"
-      if (num === help) return bad('email', T('Idu LOKK DIGITAL number. Owner aadre nimma Gmail haaki.', 'This is the number of LOKK DIGITAL. If you are the owner, enter your Gmail.'));
-      if (!help) { askHelp(); return tell(T('Mobile number account-ge LOKK DIGITAL hosa password kodtaare. Avarige WhatsApp maadi.', 'For a mobile number account LOKK DIGITAL gives a new password. Send them a message.')); }
-      window.open(`https://wa.me/${help}?text=` + encodeURIComponent(T(`Namaste, nanna LOKK Album Maker password maretide. Account number: ${shown(email)}. Hosa password kaLisi.`, `Hello, I forgot my LOKK Album Maker password. Account number: ${shown(email)}. Please send me a new one.`)), '_blank', 'noopener');
-      return tell(T('WhatsApp-alli message ready ide, Send otti. Hosa password nimma WhatsApp-ge barutte.', 'The message is ready in WhatsApp, press Send. The new password comes to your WhatsApp.'), 1);
+    if (mode === 'forgot' && num) {   // no SMS exists: the owner sees the request under "Users, keys" and sends a new password to this number
+      go.disabled = true; tell('');
+      try { await call('/rest/v1/rpc/album_ask', { body: { p_number: num } }); tell(T('Request hogide. LOKK DIGITAL hosa password-na nimma WhatsApp-ge kaListaare. Swalpa hottu kaayiri.', 'Request sent. LOKK DIGITAL will send a new password to your WhatsApp. Please wait a little.'), 1); } catch (x) { tell(say(x)); }
+      go.disabled = false; return;
     }
     if (f.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) return bad('email', T('Mobile number athava Gmail sariyaagi haaki.', 'Check the mobile number or Gmail.'));
     if (mode === 'up' && !num && !/@(gmail|googlemail)\.com$/.test(email)) return bad('email', T('Mobile number athava Gmail beku.', 'Use a mobile number or a Gmail address.'));
@@ -263,24 +259,25 @@ const Gate = (() => {
   }
   const day = d => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
   /* the owner hears of everybody who logged in and waits for a key */
-  let waiting = 0, seen = null; const waits = u => u.role !== 'owner' && !u.blocked && !u.used_at;
+  let waiting = 0, seen = null; const waits = u => u.role !== 'owner' && !u.blocked && !u.used_at, asks = u => u.role !== 'owner' && !u.blocked && !!u.ask_at, mark = u => asks(u) ? u.id + u.ask_at : u.id;   // asks: forgot the password
   async function look(b, list) {
     if (!list) { if (document.hidden && seen) return; try { list = await rpc('album_people'); } catch (x) { return; } }
-    const w = list.filter(waits); waiting = w.length; b.dataset.n = waiting || ''; const fresh = w.filter(u => !(seen || new Set()).has(u.id)); seen = new Set([...(seen || []), ...w.map(u => u.id)]);
-    if (fresh.length) toast(T(`${fresh.map(u => u.name || shown(u.email)).slice(0, 3).join(', ')} login aagidaare — avara key ready (Users, keys)`, `${fresh.map(u => u.name || shown(u.email)).slice(0, 3).join(', ')} logged in. Their key is ready (Users, keys)`), 7000);
+    const w = list.filter(u => waits(u) || asks(u)); waiting = w.length; b.dataset.n = waiting || ''; const fresh = w.filter(u => !(seen || new Set()).has(mark(u))); seen = new Set([...(seen || []), ...w.map(mark)]);
+    const names = l => l.map(u => u.name || shown(u.email)).slice(0, 3).join(', '), forgot = fresh.filter(asks), key = fresh.filter(u => !asks(u));
+    if (fresh.length) toast([forgot.length ? T(`${names(forgot)} password maretidaare, hosadu kaLisi (Users, keys)`, `${names(forgot)} forgot the password. Send a new one (Users, keys)`) : '', key.length ? T(`${names(key)} login aagidaare — avara key ready (Users, keys)`, `${names(key)} logged in. Their key is ready (Users, keys)`) : ''].filter(Boolean).join(' · '), 7000);
   }
   async function users() {
     const m = document.querySelector('#modal'); let list; try { list = await rpc('album_people'); } catch (x) { return toast(say(x)); }
-    look(document.querySelector('#meBtn'), list.map(u => (seen && seen.add(u.id), u)));
+    look(document.querySelector('#meBtn'), list.map(u => (seen && seen.add(mark(u)), u)));
     const text = u => T(`Namaste ${u.name}, LOKK Album Maker key: ${u.key}\nAlbum Maker open maadi, log in aagi, ee key haaki.`, `Hello ${u.name}, your LOKK Album Maker key: ${u.key}\nOpen Album Maker, log in and enter this key.`);
     m.innerHTML = `<div class="box wide"><div class="head"><b>Users, keys (${list.length})</b><span class="sp"></span><button data-u="close">✕</button></div><p class="hint">${T('Obbobbarige bere bere key. Aa key avara account-alli matra work aagutte.', 'Everybody has a different key. It works only in their own account.')}</p><table class="utable"><tr><th>${T('Hesaru', 'Name')}</th><th>Mobile / Gmail</th><th>Key</th><th></th><th>${T('Kone sari', 'Last seen')}</th><th>${T('Pay varegu', 'Paid until')}</th><th></th></tr>
-      ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(shown(u.email))}</td><td>${u.key ? `<code>${esc(u.key)}</code><br><small class="${waits(u) ? 'wait' : ''}">${u.used_at ? T('Use aagide', 'Used') + ' ' + day(u.used_at) : T('Innu haakilla', 'Not entered yet')}</small>` : ''}</td><td class="kb">${u.key ? `<button data-u="${u.id}" data-k="copy">Copy</button><button data-u="${u.id}" data-k="wa">WhatsApp</button><button data-u="${u.id}" data-k="new" title="${T('Hosa key — hale key nintu hogutte', 'A new key; the old one stops')}">${T('Hosa key', 'New key')}</button><button data-u="${u.id}" data-k="pass" title="${T('Password maretavarige', 'For somebody who forgot it')}">${T('Hosa password', 'New password')}</button>` : ''}</td><td>${day(u.last_seen)}</td><td>${day(u.paid_until)}</td><td>${u.role === 'owner' ? 'Owner' : `<button data-u="${u.id}" data-on="${u.blocked ? '' : 1}">${u.blocked ? T('Matte bidi', 'Unblock') : 'Block'}</button>`}</td></tr>`).join('')}</table></div>`;
+      ${list.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(shown(u.email))}${asks(u) ? `<br><small class="wait">${T('Password maretidaare', 'Forgot the password')}</small>` : ''}</td><td>${u.key ? `<code>${esc(u.key)}</code><br><small class="${waits(u) ? 'wait' : ''}">${u.used_at ? T('Use aagide', 'Used') + ' ' + day(u.used_at) : T('Innu haakilla', 'Not entered yet')}</small>` : ''}</td><td class="kb">${u.key ? `<button data-u="${u.id}" data-k="copy">Copy</button><button data-u="${u.id}" data-k="wa">WhatsApp</button><button data-u="${u.id}" data-k="new" title="${T('Hosa key — hale key nintu hogutte', 'A new key; the old one stops')}">${T('Hosa key', 'New key')}</button><button data-u="${u.id}" data-k="pass"${asks(u) ? ' class="primary"' : ''} title="${T('Password maretavarige', 'For somebody who forgot it')}">${T('Hosa password', 'New password')}</button>` : ''}</td><td>${day(u.last_seen)}</td><td>${day(u.paid_until)}</td><td>${u.role === 'owner' ? 'Owner' : `<button data-u="${u.id}" data-on="${u.blocked ? '' : 1}">${u.blocked ? T('Matte bidi', 'Unblock') : 'Block'}</button>`}</td></tr>`).join('')}</table></div>`;
     m.hidden = false; m.onclick = async e => {
       const b = e.target.closest('[data-u]'); if (e.target === m || (b && b.dataset.u === 'close')) { m.hidden = true; return; } if (!b) return; const u = list.find(x => x.id === b.dataset.u), k = b.dataset.k;
       if (k === 'copy') { try { await navigator.clipboard.writeText(text(u)); toast(T('Key copy aaythu', 'Key copied')); } catch (x) { toast(u.key, 9000); } return; }
       if (k === 'wa') { window.open(`https://wa.me/${phoneOf(u.email)}?text=` + encodeURIComponent(text(u)), '_blank', 'noopener'); return; }
       if (k === 'pass') {
-        b.disabled = true; try { const { pass } = await account({ do: 'password', who: u.id }, await token()), t = T(`LOKK Album Maker hosa password: ${pass}\nLog in aada mele badalaayisi.`, `Your new LOKK Album Maker password: ${pass}\nChange it after you log in.`);
+        b.disabled = true; try { const { pass } = await account({ do: 'password', who: u.id }, await token()); if (u.ask_at) rpc('album_ask_done', { who: u.id }).then(() => { u.ask_at = null; look(document.querySelector('#meBtn'), list); }).catch(() => {}); const t = T(`LOKK Album Maker hosa password: ${pass}\nLog in aada mele badalaayisi.`, `Your new LOKK Album Maker password: ${pass}\nChange it after you log in.`);
           const c = b.parentNode; c.innerHTML = `<code>${esc(pass)}</code><br><button data-p="copy">Copy</button><button data-p="wa">WhatsApp</button>`;
           c.onclick = async z => { const q = z.target.dataset.p; if (!q) return; z.stopPropagation(); if (q === 'copy') { try { await navigator.clipboard.writeText(t); toast(T('Password copy aaythu', 'Password copied')); } catch (x) { toast(pass, 9000); } } else window.open(`https://wa.me/${phoneOf(u.email)}?text=` + encodeURIComponent(t), '_blank', 'noopener'); };
         } catch (x) { b.disabled = false; toast(say(x)); } return;
@@ -292,7 +289,7 @@ const Gate = (() => {
   function mine() {
     const m = document.querySelector('#modal');
     m.innerHTML = `<div class="box"><div class="head"><b>${T('Owner number', 'Owner number')}</b><span class="sp"></span><button data-u="close">✕</button></div>
-      <p class="hint">${T('Key beku antha users ee number-ge WhatsApp maadtaare. Neevu matra idanna badalaayisabahudu, yaavaga bekadru.', 'Users who need a key message this number on WhatsApp. Only you can change it, at any time.')}</p>
+      <p class="hint">${T('Khaali bittre nimma number yaarigoo kaaNalla. Illi haakidre matra, key-ge kaayta iro users-ge ee number kaaNutte.', 'Leave this empty and nobody sees your number. If you enter it, users who wait for a key see it.')}</p>
       <div class="uset"><label>${T('Mobile number', 'Mobile number')}<input id="pN" type="text" inputmode="tel" maxlength="20" placeholder="98765 43210" value="${esc((me.contact || '').slice(2))}"></label><button data-u="save" class="primary">Save</button></div></div>`;
     m.hidden = false; const i = m.querySelector('#pN'); i.focus();
     const save = async b => {
