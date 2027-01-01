@@ -111,9 +111,9 @@ const Render = (() => {
       <g class="ovl"></g></svg>`;
   }
 
-  function svgOverlay(it, W, crop) {
-    const hs = W / 160, sw = W / 900, w = it.w, h = it.h, CUR = { nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', n: 'ns', s: 'ns', e: 'ew', w: 'ew' };
-    const hd = (x, y, k) => { const a = /^[ns]$/.test(k) ? 1.9 : 1, b = /^[ew]$/.test(k) ? 1.9 : 1; return `<rect data-h="${k}" x="${x - hs * a / 2}" y="${y - hs * b / 2}" width="${hs * a}" height="${hs * b}" rx="${hs * .2}" fill="#fff" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw}" style="cursor:${CUR[k]}-resize"/>`; };
+  function svgOverlay(it, W, crop, u = W / 900) {   // u = one screen pixel
+    const hs = 6 * u, sw = u, w = it.w, h = it.h, CUR = { nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw', n: 'ns', s: 'ns', e: 'ew', w: 'ew' };
+    const hd = (x, y, k) => { const a = /^[ns]$/.test(k) ? 1.7 : 1, b = /^[ew]$/.test(k) ? 1.7 : 1; return `<rect data-h="${k}" x="${x - hs * a / 2 - 4 * u}" y="${y - hs * b / 2 - 4 * u}" width="${hs * a + 8 * u}" height="${hs * b + 8 * u}" fill="transparent" style="cursor:${CUR[k]}-resize"/><rect data-h="${k}" x="${x - hs * a / 2}" y="${y - hs * b / 2}" width="${hs * a}" height="${hs * b}" rx="${hs * .2}" fill="#fff" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw}" style="cursor:${CUR[k]}-resize"/>`; };
     const p = crop && it.kind === 'photo' && it.photo != null && S.photos[it.photo]; let ghost = '';
     if (p) {   // crop: the rest of the photo shows faintly around the frame
       const b = border(it), r = cover(p.ar, w - 2 * b, h - 2 * b, it.px, it.py, it.zoom), x = b + r.x, y = b + r.y;
@@ -121,12 +121,12 @@ const Render = (() => {
         <path d="M${w / 3} 0V${h}M${w * 2 / 3} 0V${h}M0 ${h / 3}H${w}M0 ${h * 2 / 3}H${w}" stroke="#fff" stroke-opacity=".7" stroke-width="${sw}" fill="none"/></g>`;
     }
     return `<g transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}">${ghost}
-      <rect width="${w}" height="${h}" fill="none" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw * 1.5}" pointer-events="none"/>
-      ${it.kind === 'text' ? '' : hd(w / 2, 0, 'n') + hd(w, h / 2, 'e') + hd(w / 2, h, 's') + hd(0, h / 2, 'w')}${hd(0, 0, 'nw') + hd(w, 0, 'ne') + hd(w, h, 'se') + hd(0, h, 'sw')}
-      ${crop ? '' : `<line x1="${w / 2}" y1="${-hs / 2}" x2="${w / 2}" y2="${-hs * 2.2}" stroke="#e11d2e" stroke-width="${sw}"/><circle data-h="rot" cx="${w / 2}" cy="${-hs * 2.6}" r="${hs * .6}" fill="#e11d2e" style="cursor:grab"/>`}
-      <g data-h="close" style="cursor:pointer" transform="translate(${w + hs * 1.3} ${-hs * 1.3})"><title>Remove (close)</title>
-        <circle r="${hs * 1.05}" fill="#111" stroke="#fff" stroke-width="${sw}"/>
-        <path d="M${-hs * .45} ${-hs * .45}L${hs * .45} ${hs * .45}M${hs * .45} ${-hs * .45}L${-hs * .45} ${hs * .45}" stroke="#fff" stroke-width="${sw * 2.2}" stroke-linecap="round"/></g></g>`;
+      <rect width="${w}" height="${h}" fill="none" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw * 1.2}" pointer-events="none"/>
+      ${it.kind === 'text' || Math.min(w, h) < 34 * u ? '' : hd(w / 2, 0, 'n') + hd(w, h / 2, 'e') + hd(w / 2, h, 's') + hd(0, h / 2, 'w')}${hd(0, 0, 'nw') + hd(w, 0, 'ne') + hd(w, h, 'se') + hd(0, h, 'sw')}
+      ${crop ? '' : `<line x1="${w / 2}" y1="${-hs / 2}" x2="${w / 2}" y2="${-hs * 2.4}" stroke="#e11d2e" stroke-width="${sw}"/><circle data-h="rot" cx="${w / 2}" cy="${-hs * 3}" r="${hs * .7}" fill="#e11d2e" style="cursor:grab"/>`}
+      <g data-h="close" style="cursor:pointer" transform="translate(${w + hs * 1.7} ${-hs * 1.7})"><title>Remove (close)</title>
+        <circle r="${hs * 1.15}" fill="#111" stroke="#fff" stroke-width="${sw}"/>
+        <path d="M${-hs * .45} ${-hs * .45}L${hs * .45} ${hs * .45}M${hs * .45} ${-hs * .45}L${-hs * .45} ${hs * .45}" stroke="#fff" stroke-width="${sw * 1.6}" stroke-linecap="round"/></g></g>`;
   }
 
   /* ---------- canvas (print) ---------- */

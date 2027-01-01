@@ -181,13 +181,14 @@ const Assist = (() => {
     try {
       const quick = /^\s*(undo|redo|save)\s*$/i.test(raw);
       if (Brain.on() && !quick) {
-        try { const a = await Brain.ask(raw); ai = true; reply = a.reply; if (a.actions.length) { if (!a.actions.some(x => ['choices', 'highlight'].includes(x.do))) hide(); r = await Act.run(a.actions); Brain.note(r.out.map(o => (o.ok ? 'done: ' : 'failed: ') + o.msg).join('; ')); } }
+        try { const a = await Brain.ask(raw); ai = true; reply = a.reply; if (a.actions.length) { if (!a.actions.some(x => ['choices', 'highlight'].includes(x.do))) hide(); r = await Act.run(a.actions); Brain.note(r.out.map(o => (o.ok ? 'done: ' : 'failed: ') + o.msg).join('; '));
+          const bad = r.out.filter(o => !o.ok); if (bad.length) { const b = await Brain.again(bad.map(o => o.msg).join('; ')).catch(() => null); if (b) { if (b.reply) reply = b.reply; if (b.actions.length) { const r2 = await Act.run(b.actions); r = { out: [...r.out.filter(o => o.ok), ...r2.out], changed: r.changed || r2.changed }; } } } } }
         catch (e) { console.warn('AI', e); toast(L('AI sigalilla, gottiro padagaLinda try maadta ide: ', 'AI did not answer, using the built-in rules: ') + e.message.slice(0, 120), 6000); }
       }
       if (!ai) {
         const l = words(raw);
         if (l) { if (!l.some(x => ['choices', 'highlight'].includes(x.do))) hide(); r = await Act.run(l); }
-        else { hide(); reply = runCommand(raw); if (S.lang === 'en') reply = reply.split(' · ').map(Lang.tr).join(' · '); if (/^Artha aaglilla/.test(reply)) reply = L('Idu artha aaglilla. Udaharane: "7 pic sheet ready madu", "2 ne photo black and white madu", "sheet 3 ge text haku Our Wedding".', 'I did not understand that. Try: "make a sheet with 7 photos", "photo 2 black and white", "sheet 3 add text Our Wedding".') + (Brain.on() ? '' : L(' AI connect maadidre yenu bekaadru heLabahudu (AI button).', ' Connect an AI to say it in any words (AI button).')); }
+        else { hide(); reply = runCommand(raw); if (S.lang === 'en') reply = reply.split(' · ').map(Lang.tr).join(' · '); if (/^Artha aaglilla/.test(reply)) reply = L('Idu artha aaglilla. Udaharane: "7 pic sheet ready madu", "2 ne photo black and white madu", "sheet 3 ge text haku Our Wedding".', 'I did not understand that. Try: "make a sheet with 7 photos", "photo 2 black and white", "sheet 3 add text Our Wedding".') + (Brain.on() ? '' : L(' Gemini key haakidre yenu bekaadru heLabahudu.', ' With a Gemini key you can say it in any words.')); }
       }
       const good = r && r.out.some(o => o.ok); w.innerHTML = (reply && !(r && !good) ? safe(reply) : '') + (r ? `<span class="acts">${report(r)}</span>` : '') || L('Sari.', 'OK.');
       if (r && r.changed && good) { const b = document.createElement('button'); b.type = 'button'; b.className = 'small'; b.textContent = '↶ Undo'; b.onclick = () => { undoRedo(hist.undo, hist.redo); b.remove(); }; w.append(b); }
@@ -195,13 +196,12 @@ const Assist = (() => {
     busy = false; f.classList.remove('busy'); const o = $('#cmdOut'); o.scrollTop = o.scrollHeight;
   }
   /* the panel under the top bar: opens only when asked for */
-  function open(on) { $('#cmd').hidden = !on; const b = $('#asBtn'); b.classList.toggle('on', on); b.setAttribute('aria-expanded', on); if (on) { $('#cmdIn').focus(); const o = $('#cmdOut'); o.scrollTop = o.scrollHeight; } else { S.hlWait = null; b.focus(); } }
+  function open(on) { $('#cmd').hidden = !on; const b = $('#asBtn'); b.classList.toggle('on', on); b.setAttribute('aria-expanded', on); if (on) { Brain.box(!Brain.on()); $('#cmdIn').focus(); const o = $('#cmdOut'); o.scrollTop = o.scrollHeight; } else { S.hlWait = null; b.focus(); } }
   function init() {
     const f = $('#cmd'), inp = $('#cmdIn'), past = []; let at = 0;
     f.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (!v || busy) return; past.push(v); at = past.length; inp.value = ''; handle(v); };
     inp.onkeydown = e => { if (e.key === 'ArrowUp' && past.length) { at = Math.max(0, at - 1); inp.value = past[at]; e.preventDefault(); } if (e.key === 'ArrowDown' && past.length) { at = Math.min(past.length, at + 1); inp.value = past[at] || ''; } };
-    f.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { inp.value = b.dataset.ex; inp.focus(); });
-    $('#aiBtn').onclick = Brain.settings; Brain.badge();
+    $('#aiBtn').onclick = () => Brain.box($('#aiBox').hidden); Brain.badge();
     $('#asBtn').onclick = () => open($('#cmd').hidden); $('#asClose').onclick = () => open(false);
     f.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } });
     $('#choices').onclick = e => {

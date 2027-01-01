@@ -88,6 +88,27 @@ const IO = (() => {
     } finally { await res.close(); }
   }
 
+  /* one PDF: every sheet is a page in its real size, the picture inside is a fine JPG */
+  async function exportPDF(list, tell = () => {}) {
+    const { W, H } = S.size, parts = [], at = [], enc = s => new TextEncoder().encode(s); let len = 0;
+    const add = (...x) => x.forEach(p => { const b = typeof p === 'string' ? enc(p) : p; parts.push(b); len += b.size ?? b.length; }), obj = (n, ...x) => { at[n] = len; add(`${n} 0 obj\n`, ...x, '\nendobj\n'); };
+    add('%PDF-1.4\n', new Uint8Array([37, 200, 201, 202, 10]));
+    const pw = +(W * 72).toFixed(2), ph = +(H * 72).toFixed(2), page = k => 3 + k * 3;
+    for (let k = 0; k < list.length; k++) {
+      tell(k + 1); await new Promise(r => setTimeout(r, 20)); const sp = S.spreads[list[k]]; await fontsReady(sp); PPI = dpiFor(sp); const res = resources();
+      try {
+        const c = await composite(sp, res), w = c.width, h = c.height, jpg = await new Promise(r => c.toBlob(r, 'image/jpeg', .95)); c.width = c.height = 0; if (!jpg) throw new Error(L('Memory saaladu, quality 300 DPI maadi', 'Not enough memory, set the quality to 300 DPI'));
+        const draw = `q ${pw} 0 0 ${ph} 0 0 cm /I Do Q`, n = page(k);
+        obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /I ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`);
+        obj(n + 1, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.size} >>\nstream\n`, jpg, '\nendstream');
+        obj(n + 2, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+      } finally { await res.close(); }
+    }
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, `<< /Type /Pages /Count ${list.length} /Kids [${list.map((_, k) => page(k) + ' 0 R').join(' ')}] >>`);
+    const x = len, n = 3 + list.length * 3; add(`xref\n0 ${n}\n0000000000 65535 f \n` + Array.from({ length: n - 1 }, (_, i) => String(at[i + 1]).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${n} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
+    download(new Blob(parts, { type: 'application/pdf' }), (($('#projName').value || 'Album').replace(/[<>:"/\\|?*]/g, '-').trim() || 'Album') + '.pdf');
+  }
+
   const layerName = it => it.kind === 'photo' ? (it.photo != null ? 'Photo - ' + S.photos[it.photo].name : 'Photo slot')
     : it.kind === 'text' ? 'Text - ' + it.text.replace(/\n/g, ' ').slice(0, 40) : it.kind === 'art' ? (it.bdrop ? 'Backdrop - ' : 'Element - ') + (artOf(it)?.name || '') : it.cov ? 'Cover' : 'Colour block';
 
@@ -108,8 +129,8 @@ const IO = (() => {
         if (!b) continue;
         const c = Render.canvas(b.w, b.h), ctx = c.getContext('2d');
         ctx.translate(-b.x, -b.y);
-        await Render.drawItem(ctx, sp, it, PPI, { ...res, slots: true }); if (gl) Grade.run(c, gl);
-        children.push({ name: layerName(it), left: b.x, top: b.y, canvas: c });
+        await Render.drawItem(ctx, sp, { ...it, opacity: 1 }, PPI, { ...res, slots: true }); if (gl) Grade.run(c, gl);
+        children.push({ name: layerName(it), left: b.x, top: b.y, canvas: c, opacity: it.opacity ?? 1 });   // the layer's own Opacity in Photoshop
       }
       const comp = await composite(sp, res);
       const psd = { width: PW, height: PH, children, canvas: comp,
@@ -208,5 +229,5 @@ const IO = (() => {
     return saveAsset(c, file.name, 'element');
   }
 
-  return { exportJPG, exportPSD, importTemplate, importElements, importImageElement, dpiFor };
+  return { exportJPG, exportPSD, exportPDF, importTemplate, importElements, importImageElement, dpiFor };
 })();

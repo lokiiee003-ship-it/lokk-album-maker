@@ -1,13 +1,13 @@
 /* The understanding part of the assistant. A language model reads the message and answers with actions (js/actions.js).
-   Two choices: Google Gemini with the user's own key, or Ollama on this computer. Without either, the built-in word rules are used.
+   It is Google Gemini with the user's own key. Without a key the built-in word rules are used.
    Only the message and a short description of the album are sent, never a photo. The key stays in this browser. */
 const Brain = (() => {
-  const KEY = 'lokk-ai' + Gate.suffix, OLL = 'http://127.0.0.1:11434';
+  const KEY = 'lokk-ai' + Gate.suffix;
   let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* first run */ }
   const keep = () => localStorage.setItem(KEY, JSON.stringify(cfg));
   let talk = [];   // the last few messages, so "make it bigger" knows what "it" is
-  const on = () => cfg.use === 'gemini' ? !!cfg.key : cfg.use === 'local' ? !!cfg.model : false;
-  const label = () => cfg.use === 'gemini' && cfg.key ? 'Gemini' : cfg.use === 'local' && cfg.model ? cfg.model : L('Basic', 'Basic');
+  const on = () => cfg.use === 'gemini' && !!cfg.key;
+  const label = () => on() ? 'Gemini ✓' : 'Gemini key';
 
   /* ---------- what the model is told ---------- */
   function rules() {
@@ -19,6 +19,9 @@ Use several actions when the message asks for several things, in order. If it is
 NUMBERS: "place" = photo position on a sheet, counted from the left. "photo"/"photos" = number in the photo library. "sheet" = sheet number, "all", "last"; leave it out for the current sheet. "ee photo" / "this photo" = the selected one: leave out place and photo.
 
 ACTIONS (give only the fields you need):
+{"do":"edit","item":3,"x":1.5,"y":2,"w":6,"h":4,"rotate":0,"opacity":60,"zoom":1.2,"color":"gold","order":"front|back","delete":true} exact change of one item of the current sheet: item = number in ALBUM items, x y w h in inches from the top left corner, opacity in percent. "items":[1,2] for several. Use this for anything no other action does: moving, sizing, lining up, layouts of your own. Keep photos in their shape (w/h), inside the sheet, not over each other.
+{"do":"select_items","items":[1,2,5]} chooses items on the sheet; {"do":"layout_part","places":[1,2,3],"which":"next|prev"} a new layout for only these photos (no places = the selected ones), the others stay.
+{"do":"move_photo","place":2,"sheet":3,"to":4} a photo from sheet 3 to sheet 4.
 {"do":"choices","count":7,"designs":5,"highlight":2,"side":"left"} make a NEW sheet with that many photos: shows several designs to pick from. With "sheet":n or "sheet":"current" it shows other designs for that existing sheet. "photos":[3,4,9] or "selected" to name photos.
 {"do":"album","sheets":10} or {"do":"album","per_sheet":6}: put photos into a whole album. Options: "count", "shuffle":true (only if asked to mix the order), "photos":"all|selected|unused|people", "keep":true keeps existing sheets.
 {"do":"design","sheet":3,"which":"next|prev|random|premium|4x6"} (4x6 = premium sheet: one page with four 4x6 inch photo boxes, the other filled with the rest, no photo cut) or "name":"Sheet 12" or a basic design name (${Object.values(DESIGNS).filter(d => (d.basic || d.premium) && !d.hidden).map(d => d.name).join(', ')}): change the design of a sheet at once.
@@ -36,7 +39,7 @@ ACTIONS (give only the fields you need):
 {"do":"add_layout","count":2} decorated photo frame group. {"do":"box_set","name":"${Frames.SETS.map(s => s[1]).join('|')}","side":"left|right|full"} a named set of photo boxes; or {"do":"box_set","count":"2|3|4|5|6|9","side":"left|right|full","style":"tall|wide|small|big|row|column","stroke":"#111111 or empty","space":true} plain photo boxes filling one page. {"do":"design","which":"premium"} a rich decorated design. {"do":"frame_size","width":"bigger|smaller|12","height":"bigger|smaller|10"} width or height of the selected layout / photo box alone (numbers = inches); {"do":"frame_size","fit":true} box takes the photo shape so nothing is cut. {"do":"background","color":"cream"}, {"do":"accent","color":"purple"}, {"do":"remove_background_photo"}
 {"do":"item","op":"left|right|up|down|center|bigger|smaller|rotate|front|back|delete|duplicate|color","by":1,"color":"red"} for the selected item.
 {"do":"new_sheet"}, {"do":"duplicate_sheet","sheet":2}, {"do":"delete_sheet","sheet":[3,4]}, {"do":"move_sheet","sheet":5,"to":1}, {"do":"go","sheet":4}
-{"do":"size","value":"12x36"}, {"do":"quality","dpi":"300|400|600|auto"}, {"do":"export","format":"jpg|psd","sheet":"all"}, {"do":"save"}, {"do":"rename","name":"..."}
+{"do":"size","value":"12x36"}, {"do":"quality","dpi":"300|400|600|auto"}, {"do":"export","format":"jpg|psd|pdf","sheet":"all"}, {"do":"save"}, {"do":"rename","name":"..."}
 {"do":"undo","times":1}, {"do":"redo"}, {"do":"tab","name":"photos|designs|elements|text"}, {"do":"language","value":"english|kanglish"}
 Colours: names or #rrggbb.
 
@@ -55,6 +58,8 @@ EXAMPLES
     const o = { size: `${H}x${W} inch`, photos_in_library: livePhotos().length, unused_photos: livePhotos().filter(p => !used.has(p.id)).length, selected_photos: [...S.pick].map(Act.numOf).slice(0, 60), people_to_highlight: S.people.length, sheets: S.spreads.length,
       sheet_list: S.spreads.slice(0, 60).map((s, i) => `${i + 1}: ${dn(s.design)}, ${s.ids.length} photos`) };
     if (sp) o.current_sheet = { number: S.spreads.indexOf(sp) + 1, background: sp.bg, photos_left_to_right: Act.placed(sp).slice(0, 30).map((i, k) => `place ${k + 1}: ${i.photo == null ? 'empty' : 'photo ' + Act.numOf(i.photo)}, ${i.x + i.w / 2 < W / 2 ? 'left' : 'right'} page, ${Math.round(i.w * i.h / W / H * 100)}% of sheet${i.bw ? ', b&w' : ''}`), texts: sp.items.filter(i => i.kind === 'text').map(i => i.text.slice(0, 60)), elements: sp.items.filter(i => i.kind === 'art' && i.user).map(i => (S.assets.get(i.asset) || {}).name) };
+    if (sp) o.items = sp.items.slice(0, 70).map((i, k) => i.bdesign || i.bdrop ? null : `${k + 1}: ${i.kind}${i.kind === 'photo' ? (i.photo == null ? ' empty' : ' ' + Act.numOf(i.photo) + ' shape ' + S.photos[i.photo].ar.toFixed(2)) : i.kind === 'text' ? ` "${i.text.slice(0, 30)}"` : ''} x${i.x.toFixed(1)} y${i.y.toFixed(1)} w${i.w.toFixed(1)} h${i.h.toFixed(1)}${i.rot ? ' rot' + Math.round(i.rot) : ''}${(i.opacity ?? 1) < 1 ? ' opacity' + Math.round(i.opacity * 100) : ''}`).filter(Boolean);
+    const ms = multiItems(); if (ms.length) o.selected_items = ms.map(i => sp.items.indexOf(i) + 1);
     o.selected_item = it ? it.kind === 'photo' ? `photo at place ${sp ? Act.placed(sp).indexOf(it) + 1 : '?'}` : it.kind === 'text' ? `text "${it.text.slice(0, 60)}"` : it.kind : 'nothing';
     return JSON.stringify(o);
   }
@@ -79,53 +84,34 @@ EXAMPLES
     }
     throw err;
   }
-  async function local(sys, msgs) {
-    const r = await fetch(OLL + '/api/chat', { method: 'POST', body: JSON.stringify({ model: cfg.model, stream: false, think: false, format: 'json', keep_alive: '30m', options: { temperature: .1, num_ctx: 8192 }, messages: [{ role: 'system', content: sys }, ...msgs] }), signal: AbortSignal.timeout(180000) });
-    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j.message.content;
-  }
-  const localModels = async () => (await (await fetch(OLL + '/api/tags', { signal: AbortSignal.timeout(4000) })).json()).models.map(m => m.name).filter(n => !/embed/i.test(n));
-
   async function ask(text) {
-    const msgs = [...talk, { role: 'user', content: `ALBUM ${album()}\n\nMESSAGE: ${text}` }], raw = await (cfg.use === 'gemini' ? gemini : local)(rules(), msgs), a = parse(raw);
+    const msgs = [...talk, { role: 'user', content: `ALBUM ${album()}\n\nMESSAGE: ${text}` }], a = parse(await gemini(rules(), msgs));
     if (/(^|\s)(ella|yalla|yella|all|every)\s+(the\s+)?(sheet|page)|ಎಲ್ಲಾ?\s*ಶೀಟ್/i.test(text)) a.actions.forEach(x => { if (x.sheet == null && ['photo_style', 'add_text', 'edit_text', 'remove_text', 'add_element', 'background', 'accent', 'design'].includes(x.do)) x.sheet = 'all'; });
     talk = [...talk, { role: 'user', content: 'MESSAGE: ' + text }, { role: 'assistant', content: JSON.stringify(a) }].slice(-8); return a;
   }
   /* after the actions ran: remember what really happened */
   const note = s => { if (talk.length) talk[talk.length - 1].content += '\nRESULT: ' + s.slice(0, 300); };
 
-  /* ---------- settings window ---------- */
-  function settings() {
-    const m = $('#modal'); let use = cfg.use || 'none';
-    const draw = (msg = '') => {
-      m.innerHTML = `<div class="box"><div class="head"><b>${L('Assistant settings', 'Assistant settings')}</b><span class="sp"></span><button data-s="close">✕</button></div>
-        <p class="hint">${L('AI connect maadidre assistant nimma message-na poorti artha maaDkoLLutte. Photos yellu hogalla, message mattu sheet vivara matra hogutte.', 'With an AI connected, the assistant understands free messages. Photos are never sent, only your message and a short description of the sheets.')}</p>
-        <div class="aiopts">
-        <label class="aiopt${use === 'gemini' ? ' on' : ''}"><input type="radio" name="ai" value="gemini"${use === 'gemini' ? ' checked' : ''}> <span><b>Google Gemini</b> — ${L('best, website-alli kooda kelsa maadutte', 'best, also works on the website')}<br><span class="muted">${L('Nimma Google account-inda free key togondu illi haaki (dina limit ide).', 'Needs your own key from Google. The free level has daily limits, and Google may use free-level messages to improve its products.')} <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">${L('Key togoLLi', 'Get a key')}</a></span></span></label>
-        ${use === 'gemini' ? `<div class="btnrow"><input type="password" id="aiKey" placeholder="${cfg.key ? L('Key save aagide (badalisokke hosa key haaki)', 'Key saved (paste a new one to change it)') : 'API key'}" autocomplete="off" style="flex:1">${cfg.key ? `<button data-s="forget" class="danger">${L('Key tegi', 'Remove key')}</button>` : ''}</div>` : ''}
-        <label class="aiopt${use === 'local' ? ' on' : ''}"><input type="radio" name="ai" value="local"${use === 'local' ? ' checked' : ''}> <span><b>${L('Ee computer-alli iro AI (Ollama)', 'AI on this computer (Ollama)')}</b><br><span class="muted">${L('Free, internet beda. Nidhaana, artha maaDkoLLodu swalpa kammi.', 'Free and offline. Slower, and understands a little less.')}</span></span></label>
-        ${use === 'local' ? '<div class="btnrow"><select id="aiModel" style="flex:1"><option>…</option></select></div>' : ''}
-        <label class="aiopt${use === 'none' ? ' on' : ''}"><input type="radio" name="ai" value="none"${use === 'none' ? ' checked' : ''}> <span><b>Basic</b> — ${L('AI illade, gottiro padagaLu matra', 'no AI, only known words')}</span></label></div>
-        <div class="btnrow ifoot"><span id="aiMsg" class="muted">${msg}</span><span class="sp"></span>${use === 'none' ? '<button class="primary" data-s="off">OK</button>' : `<button class="primary" data-s="ok">${L('Connect maadi', 'Connect')}</button>`}</div></div>`;
-      m.querySelectorAll('[name=ai]').forEach(r => r.onchange = () => { use = r.value; draw(); });
-      if (use === 'local') localModels().then(l => { const s = $('#aiModel'); if (s) s.innerHTML = l.map(n => `<option${n === cfg.model ? ' selected' : ''}>${n}</option>`).join(''); }).catch(() => { const e = $('#aiMsg'); if (e) e.textContent = L('Ollama sigalilla. Adanna start maadi.', 'Ollama was not found. Start it first.'); });
-    };
-    draw(); m.hidden = false; m.ondblclick = null;
-    m.onclick = async e => {
-      const b = e.target.closest('[data-s]'); if (!b) { if (e.target === m) m.hidden = true; return; }
-      const s = b.dataset.s, say = t => { const x = $('#aiMsg'); if (x) x.textContent = t; };
-      if (s === 'close') m.hidden = true;
-      else if (s === 'off') { cfg.use = 'none'; keep(); m.hidden = true; badge(); }
-      else if (s === 'forget') { delete cfg.key; delete cfg.models; if (cfg.use === 'gemini') cfg.use = 'none'; keep(); draw(L('Key tegede', 'Key removed')); badge(); }
-      else if (s === 'ok') {
-        b.disabled = true; say(L('Test aagta ide…', 'Testing…'));
-        try {
-          if (use === 'gemini') { const k = $('#aiKey').value.trim() || cfg.key; if (!k) throw new Error(L('Key haaki', 'Paste the key')); const ms = await gmodels(k); cfg = { ...cfg, use, key: k, models: ms }; }
-          else { const n = $('#aiModel').value; if (!n || n === '…') throw new Error(L('Model sigalilla', 'No model found')); cfg = { ...cfg, use, model: n }; }
-          keep(); talk = []; m.hidden = true; badge(); toast(L(`Assistant ready: ${label()}`, `Assistant ready: ${label()}`), 4000);
-        } catch (err) { b.disabled = false; say(L('Aaglilla: ', 'Did not work: ') + err.message); }
-      }
-    };
+  /* something did not work: the model hears what happened and may try once more */
+  async function again(failed) {
+    const m = [...talk, { role: 'user', content: `ALBUM ${album()}\n\nThese actions failed: ${failed.slice(0, 600)}\nAnswer with corrected actions for only the failed part. If it is not possible, give no actions and say why in "reply".` }], a = parse(await gemini(rules(), m));
+    if (talk.length) talk[talk.length - 1].content += '\nSECOND TRY: ' + JSON.stringify(a).slice(0, 600); return a;
   }
-  function badge() { const b = $('#aiBtn'); b.textContent = 'AI: ' + label(); b.classList.toggle('live', on()); }
-  return { on, ask, note, settings, badge, label, parse, use: c => { cfg = c; talk = []; }, reset: () => { talk = []; } };
+
+  /* ---------- the key, in the assistant's own panel ---------- */
+  function box(show, msg = '') {
+    const el = $('#aiBox'); el.hidden = !show; if (!show) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="btnrow"><input type="password" id="aiKey" placeholder="${cfg.key ? L('Key save aagide (badalisokke hosa key haaki)', 'Key saved (paste a new one to change it)') : L('Gemini API key illi paste maadi', 'Paste your Gemini API key here')}" autocomplete="off"><button type="button" class="primary" data-s="ok">${L('Connect maadi', 'Connect')}</button>${cfg.key ? `<button type="button" class="danger" data-s="forget">${L('Key tegi', 'Remove key')}</button>` : ''}<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">${L('Free key togoLLi', 'Get a free key')}</a></div>
+      <span class="muted" id="aiMsg">${msg || L('Photos yellu hogalla: nimma message mattu sheet vivara maatra Google-ge hogutte.', 'Photos are never sent: only your message and a description of the sheets go to Google.')}</span>`;
+    const inp = $('#aiKey'), say = t => { $('#aiMsg').textContent = t; };
+    const ok = async b => {
+      const k = inp.value.trim() || cfg.key; if (!k) return say(L('Modalu key paste maadi', 'Paste the key first')); b.disabled = true; say(L('Test aagta ide…', 'Testing…'));
+      try { const ms = await gmodels(k); cfg = { use: 'gemini', key: k, models: ms }; keep(); talk = []; badge(); box(false); $('#cmdIn').focus(); toast(L('Assistant ready. Yenu beku anta heLi', 'Assistant ready. Tell it what you want'), 4000); }
+      catch (err) { b.disabled = false; say(L('Aa key kelsa maadlilla: ', 'That key did not work: ') + err.message); }
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(el.querySelector('[data-s=ok]')); } };
+    el.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'ok') ok(b); else { cfg = {}; keep(); talk = []; badge(); box(true, L('Key tegede', 'Key removed')); } };
+  }
+  function badge() { const b = $('#aiBtn'); b.textContent = label(); b.classList.toggle('live', on()); if (!$('#aiBox').hidden) box(true); }
+  return { on, ask, again, note, box, badge, label, parse, use: c => { cfg = c; talk = []; }, reset: () => { talk = []; } };
 })();

@@ -68,7 +68,7 @@ const Collage = (() => {
   } };
 
   /* ---------- the window ---------- */
-  let G = [], gi = 0, step = 1, target = 'new', fill = false;
+  let G = [], gi = 0, step = 1, target = 'new', fill = false, out = [];   // out = photos taken off every sheet in this window
   const looks = () => { const P = window.PM2_LOOKS || []; return [{ name: L('BiLi (plain)', 'Plain white') }, ...P.map((l, i) => ({ name: l[0], look: i })).filter(l => typeof P[l.look][1] === 'number' || S.assets.get(P[l.look][1])), ...NewSheets.backs.map((b, i) => ({ name: b.name, back: i }))]; };
   function sheet(g, lk) {   // the finished sheet of a collage
     const sp = { sid: uid(), ids: [...g.ids], design: 'collage', v: g.v, accent: g.acc || (g.acc = autoAccent(g.ids)), bg: '#ffffff', items: [], col: { side: g.side, look: lk && lk.look, fill } };
@@ -94,7 +94,7 @@ const Collage = (() => {
   }
   function open(ids) {
     ids = ids.filter(id => S.photos[id] && !S.photos[id].removed); if (!ids.length) return toast(L('Modalu photos upload maadi', 'Add photos first'));
-    groups(sortedIds(ids)); step = 1; draw(); const m = $('#modal'); m.hidden = false; m.onclick = click; m.ondblclick = null; m.onkeydown = null;
+    out = []; groups(sortedIds(ids)); step = 1; draw(); const m = $('#modal'); m.hidden = false; m.onclick = click; m.ondblclick = null; m.onkeydown = null; m.ondragover = over; m.ondrop = drop; m.onwheel = wheel;
   }
   function draw() {
     const m = $('#modal'), g = G[gi], many = G.length > 1, all = G.reduce((s, x) => s + x.ids.length, 0), rm = step === 2 ? room() : [], sn = curSp() ? S.spreads.indexOf(curSp()) + 1 : 0; if (target !== 'new' && !rm.includes(target)) target = 'new';
@@ -102,8 +102,7 @@ const Collage = (() => {
     const ratio = `style="aspect-ratio:${S.size.W}/${S.size.H}"`, O = opts(g), K = looks(), pageName = { F: L('eradu pages', 'both pages'), L: 'Left page', R: 'Right page' };
     m.innerHTML = `<div class="box wide col"><div class="head"><b>▦ ${step === 1 ? L('1 · Collage aarisi', '1 · Choose a collage') : L('2 · Sheet aarisi', '2 · Choose a sheet')}</b><span class="muted">${g.ids.length} photos${many ? ` · Collage ${gi + 1} / ${G.length}` : ''}</span><span class="sp"></span>
       ${step === 1 && all > 1 ? `<span class="coln">Collages <button class="small" data-n="-1"${G.length < 2 ? ' disabled' : ''}>−</button><b>${G.length}</b><button class="small" data-n="1"${G.length >= all ? ' disabled' : ''}>+</button></span>` : ''}<button data-c="close">✕</button></div>${chips}
-      ${step === 1 ? `<div class="istrip cols">${g.ids.map(id => `<img src="${S.photos[id].thumb}" class="${g.hero === id ? 'on' : ''}" data-h="${id}" title="${L('Click = ee photo doDDadu', 'Click to make this the big photo')}" alt="">`).join('')}</div>
-        <div class="seg itarget">${[['', 'Full sheet'], ['L', 'Left page'], ['R', 'Right page']].map(([k, n]) => `<button class="small${g.side === k ? ' on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
+      ${strips()}${step === 1 ? `<div class="seg itarget">${[['', 'Full sheet'], ['L', 'Left page'], ['R', 'Right page']].map(([k, n]) => `<button class="small${g.side === k ? ' on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
         <div class="seg itarget"><button class="small${fill ? '' : ' on'}" data-f="0">${L('Photo poorti (cut illa)', 'Whole photos (nothing cut)')}</button><button class="small${fill ? ' on' : ''}" data-f="1">${L('Page full (swalpa cut)', 'Full pages (cut a little)')}</button></div>
         <div class="igrid">${O.map((o, k) => `<div class="iopt${k === g.v % O.length ? ' on' : ''}" data-k="${k}"><div class="ipv" data-o="${k}" ${ratio}></div></div>`).join('')}</div>`
       : `${rm.length ? `<div class="seg itarget"><button class="small${target === 'new' ? ' on' : ''}" data-t="new">${L('Hosa sheet', 'New sheet')}</button>${rm.map(k => `<button class="small${target === k ? ' on' : ''}" data-t="${k}">Sheet ${sn} · ${pageName[k]}</button>`).join('')}</div>` : ''}
@@ -116,18 +115,43 @@ const Collage = (() => {
     if (many) { Sheets.lazy(m.querySelector('.colg'), '[data-gp]', el => { const x = G[+el.dataset.gp]; return svg(sheet(x, step === 2 ? K[x.look] : null)); }); m.querySelector('.colc.on').scrollIntoView({ block: 'nearest', inline: 'center' }); }
     const cur = grid.querySelector('.iopt.on'); if (cur && step === 2) grid.scrollTop = Math.max(0, cur.offsetTop - grid.offsetTop - 60);
   }
+  /* the photos of this sheet, and under them the photos of the other sheets: pull one up to use it here */
+  function strips() {
+    const g = G[gi], im = (id, x = '') => `<span class="cph${x}" data-cp="${id}"><img src="${S.photos[id].thumb}" data-photo="${id}" alt="" loading="lazy">`, rest = [...G.keys()].filter(i => i > gi).concat([...G.keys()].filter(i => i < gi));
+    return `<div class="istrip cols" data-strip="here">${g.ids.map(id => im(id, g.hero === id ? ' on' : '') + `<button data-rm="${id}" title="${L('Ee sheet-inda tegi', 'Take off this sheet')}">✕</button></span>`).join('')}</div>` +
+      (rest.length || out.length ? `<div class="cmore"><span class="muted">${L('Bere sheets photos: eLedu mele biDi, athava click maadi', 'Photos of the other sheets: pull one up here, or click it')}</span><div class="istrip" data-strip="more">${out.length ? `<b>${L('Tegediddu', 'Taken off')}</b>${out.map(id => im(id) + '</span>').join('')}` : ''}${rest.map(i => `<b>${i + 1}</b>${G[i].ids.map(id => im(id) + '</span>').join('')}`).join('')}</div></div>` : '');
+  }
+  const home = id => G.findIndex(g => g.ids.includes(id));
+  /* to = a sheet of this window, or -1 = off every sheet; on = the photo it was dropped on: the two change places */
+  function carry(id, to, on = null) {
+    const from = home(id); if (from === to || (from < 0 && to < 0)) return; const g = G[gi], keep = document.querySelector('#modal [data-strip=more]')?.scrollLeft || 0;
+    if (from >= 0) { const k = G[from].ids.indexOf(id); if (on != null && to >= 0) G[from].ids[k] = on; else G[from].ids.splice(k, 1); G[from].v = 0; if (G[from].hero === id) G[from].hero = null; } else out = out.filter(x => x !== id);
+    if (to < 0) out.push(id); else { const q = G[to]; if (on != null) { q.ids[q.ids.indexOf(on)] = id; if (q.hero === on) q.hero = null; if (from < 0) out.push(on); } else q.ids.push(id); q.v = 0; }
+    if (G.length > 1) G = G.filter(x => x.ids.length); else if (!g.ids.length) { g.ids.push(id); out = out.filter(x => x !== id); toast(L('Kadeya photo tegeyokke aagalla', 'The last photo can not be taken off')); }
+    gi = Math.max(0, G.includes(g) ? G.indexOf(g) : Math.min(gi, G.length - 1)); draw(); const s = document.querySelector('#modal [data-strip=more]'); if (s) s.scrollLeft = keep;
+  }
+  const mine = () => !!$('#modal').querySelector('.box.col') && !$('#modal').hidden;
+  function over(e) { if (!mine()) return; e.preventDefault(); const t = e.target.closest('[data-g],[data-cp],[data-strip=more]'); $('#modal').querySelectorAll('.drp').forEach(x => x !== t && x.classList.remove('drp')); if (t) t.classList.add('drp'); }
+  function drop(e) {
+    if (!mine()) return; e.preventDefault(); e.stopPropagation(); document.body.classList.remove('dragover'); $('#modal').querySelectorAll('.drp').forEach(x => x.classList.remove('drp'));
+    const d = e.dataTransfer.getData('text/plain'); if (!d.startsWith('photo:')) return; const id = +d.slice(6), chip = e.target.closest('[data-g]'), p = e.target.closest('[data-strip=here] [data-cp]'), more = e.target.closest('[data-strip=more]');
+    if (home(id) < 0 && !out.includes(id)) return;
+    if (chip) carry(id, +chip.dataset.g); else if (more) { if (home(id) === gi) carry(id, -1); } else if (e.target.closest('.box.col')) carry(id, gi, p && +p.dataset.cp !== id ? +p.dataset.cp : null);
+  }
+  function wheel(e) { const s = e.target.closest('.istrip,.colg'); if (s && mine() && !e.shiftKey && s.scrollWidth > s.clientWidth) { e.preventDefault(); s.scrollLeft += e.deltaY; } }
   /* only the mark moves: the list keeps its place */
   function mark(t) {
     const m = $('#modal'), g = G[gi]; m.querySelectorAll('.igrid .iopt').forEach(x => x.classList.toggle('on', x === t));
     const p = m.querySelector(`[data-gp="${gi}"]`); if (p) p.innerHTML = Render.svgSpread(sheet(g, step === 2 ? looks()[g.look] : null), S.size.W, S.size.H);
   }
   function click(e) {
-    const m = $('#modal'), t = e.target.closest('[data-c],[data-g],[data-n],[data-h],[data-s],[data-k],[data-l],[data-t],[data-f]'), g = G[gi]; if (!t || !m.contains(t)) return; const d = t.dataset;
+    const m = $('#modal'), t = e.target.closest('[data-c],[data-g],[data-n],[data-rm],[data-cp],[data-s],[data-k],[data-l],[data-t],[data-f]'), g = G[gi]; if (!t || !m.contains(t)) return; const d = t.dataset;
     if (d.c === 'close') { m.hidden = true; m.innerHTML = ''; toast(L('Photos library-alli ive. Beku andaaga "▦ Collage" ottiri', 'The photos are in the library. Press "▦ Collage" when you want'), 5000); }
     else if (d.c === 'next') { step = 2; draw(); } else if (d.c === 'back') { step = 1; draw(); } else if (d.c === 'ok') apply();
     else if (d.g) { gi = +d.g; draw(); }
     else if (d.n) { groups(G.flatMap(x => x.ids), G.length + +d.n); draw(); }
-    else if (d.h) { g.hero = g.hero === +d.h ? null : +d.h; g.v = 0; draw(); }
+    else if (d.rm) carry(+d.rm, -1);
+    else if (d.cp) { const id = +d.cp; if (!g.ids.includes(id)) return carry(id, gi); g.hero = g.hero === id ? null : id; g.v = 0; draw(); }
     else if (d.s != null) { g.side = d.s; g.v = 0; draw(); }
     else if (d.k) { g.v = +d.k; mark(t); } else if (d.l) { g.look = +d.l; mark(t); }
     else if (d.f) {
@@ -146,5 +170,5 @@ const Collage = (() => {
   }
   /* the button in the Photos tab: ticked photos, else the ones not used yet */
   const waiting = () => { if (S.pick.size) return [...S.pick]; const u = usedCounts(); return (S.fview ? folderPhotos(S.fview) : albumPhotos()).filter(p => !u.has(p.id)).map(p => p.id); };
-  return { open, options, waiting };
+  return { open, options, waiting, page };
 })();

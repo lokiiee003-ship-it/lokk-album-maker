@@ -393,3 +393,39 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50
 .keys kbd { font: 12px ui-monospace, Consolas, monospace; background: #0005; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; } .keys td { padding: 4px 8px; }
 #meBtn[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #fff; color: #c00; font: 700 11px/16px system-ui; }
 .utable code { font: 13px ui-monospace, Consolas, monospace; white-space: nowrap; user-select: all; } .utable .wait { color: #ffb84d; } .utable .kb button { margin: 2px; }
+
+/* v83: small marks, a layout for the chosen photos, photos between sheets, the first page */
+#main.moving .ovl [data-h], #main.moving .ovl line:not(.gline) { visibility: hidden; }
+.ovl .gline { stroke: #22b8ff; stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.sheet.into .paper { outline: 3px solid #22b8ff; }
+.carry { position: fixed; z-index: 60; pointer-events: none; display: flex; transform: translate(10px, 10px); opacity: .9; }
+.carry img { height: 84px; border: 2px solid #fff; border-radius: 4px; box-shadow: 0 6px 20px #000a; margin-right: -30px; }
+.carry b { align-self: flex-start; margin-left: 18px; background: var(--red); color: #fff; border-radius: 12px; padding: 2px 8px; }
+.partg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 330px; overflow: auto; margin: 6px 0; }
+.partg button { padding: 4px; border: 2px solid transparent; }
+.partg button.on { border-color: var(--red); }
+.partg svg { width: 100%; max-height: 110px; display: block; }
+.cols .cph, .cmore .cph { position: relative; flex: 0 0 auto; cursor: grab; border: 2px solid transparent; border-radius: 6px; }
+.cph img { height: 54px; display: block; border-radius: 4px; }
+.cph.on { border-color: #f5b400; }
+.cph button { position: absolute; right: 1px; top: 1px; padding: 0 5px; font-size: 11px; line-height: 17px; background: #000c; border-color: #fff6; color: #fff; }
+.cmore { background: #111113; border-radius: 8px; padding: 6px 8px 2px; margin-bottom: 8px; }
+.cmore .istrip { margin: 4px 0; align-items: center; min-height: 48px; }
+.cmore .cph img { height: 42px; }
+.cmore b { flex: 0 0 auto; color: #fff; background: #34343a; border-radius: 10px; padding: 1px 8px; font-size: 11px; }
+.drp { outline: 2px dashed #22b8ff; outline-offset: 2px; }
+#aiBox { margin-top: 8px; font-size: 12px; } #aiBox[hidden] { display: none; }
+#aiBox input { flex: 1; min-width: 220px; } #aiBox .btnrow { align-items: center; } #aiBox a { color: #ff8f99; }
+#home { position: fixed; inset: 52px 0 0; z-index: 30; background: var(--bg); overflow-y: auto; } #home[hidden] { display: none; }
+body.home .top > :not(h1):not(.sp):not(.langs):not(#meBtn) { display: none; }
+.hin { max-width: 1320px; margin: 0 auto; padding: 26px 28px 60px; }
+.hhead { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; } .hhead h2 { font-size: 22px; margin: 0; } #hq { width: 220px; padding: 7px 10px; }
+.hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; align-items: start; }
+.hnew { min-height: 190px; border: 2px dashed #4a4a50; background: none; border-radius: 10px; font-size: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.hnew > span { font-size: 34px; line-height: 1; color: var(--red); } button.hnew:hover { border-color: var(--red); }
+.hnew.open { border-style: solid; border-color: var(--red); padding: 14px; align-items: stretch; gap: 10px; box-sizing: border-box; } .hnew.open input { padding: 8px; }
+.hcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; } .hcard:hover { border-color: #55555c; }
+.hpic { display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; border-radius: 0; background: #f4f2ef; color: #777; overflow: hidden; } .hpic:hover { background: #fff; }
+.hpic svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+.hrow { padding: 10px 12px 4px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .hrow b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hact { display: flex; gap: 6px; padding: 6px 12px 12px; }

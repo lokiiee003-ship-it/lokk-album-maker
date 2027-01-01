@@ -15,8 +15,8 @@ const main = $('#main');
 /* ---------- helpers ---------- */
 function toast(t, ms = 2600, undo = false) {
   const el = $('#toast'); el.textContent = t;
-  if (undo) { const b = document.createElement('button'); b.textContent = '↶ Undo'; b.onclick = () => { el.classList.remove('show'); undoRedo(hist.undo, hist.redo); }; el.append(' ', b); ms = Math.max(ms, 6000); }
-  el.classList.toggle('act', undo); el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), ms);
+  if (undo) { const b = document.createElement('button'); b.textContent = '↶ Undo'; b.onclick = () => { el.classList.remove('show'); typeof undo === 'function' ? undo() : undoRedo(hist.undo, hist.redo); }; el.append(' ', b); ms = Math.max(ms, 6000); }
+  el.classList.toggle('act', !!undo); el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), ms);
 }
 const spBySid = sid => S.spreads.find(s => s.sid === sid);
 const curSp = () => spBySid(S.cur) || S.spreads[0];
@@ -123,8 +123,15 @@ const Project = (() => {
     busy = false;
     if (again) { again = false; save(); }
   }
+  /* everything waiting is saved now */
+  async function flush() { clearTimeout(timer); for (let i = 0; i < 200 && busy; i++) await new Promise(r => setTimeout(r, 50)); await save(); }
+  async function create(n, k) {   // a new album has its own file from the start
+    if (id) await flush(); reset(); const z = SIZES[k] || SIZES['12x36']; S.size = { key: SIZES[k] ? k : '12x36', W: z[0], H: z[1] }; $('#size').value = S.size.key; $('#customSize').hidden = true;
+    id = 'p' + Date.now().toString(36); name = cleanName(n); $('#projName').value = name; await save(); renderAll();
+  }
+  async function renameOf(pid, n) { n = cleanName(n); if (pid === id) { name = n; $('#projName').value = n; return flush(); } const p = await DB.get('projects', pid); if (p) { p.name = n; await DB.put('projects', p); } }
   async function open(pid) {
-    const pr = await DB.get('projects', pid);
+    clearTimeout(timer); const pr = await DB.get('projects', pid);
     if (!pr) return false;
     S.photos.forEach(p => p && p.thumb && URL.revokeObjectURL(p.thumb));
     const recs = await DB.allPrefix('photos', pid + '/'), byId = new Map(recs.map(r => [+r.key.split('/')[1], r]));
@@ -148,6 +155,7 @@ const Project = (() => {
     return true;
   }
   function reset() {
+    clearTimeout(timer);
     S.photos.forEach(p => p && p.thumb && URL.revokeObjectURL(p.thumb));
     Object.assign(S, { photos: [], spreads: [], cur: null, sel: null, crop: false, swap: null, folders: [], fview: '', people: [], peopleOn: true, pick: new Set() });
     id = null; name = ''; hist.undo = []; hist.redo = [];
@@ -157,7 +165,7 @@ const Project = (() => {
   async function remove(pid) { await DB.del('projects', pid); await DB.delPrefix('photos', pid + '/'); if (pid === id) reset(); }
   async function removePhoto(pid) { if (id) await DB.del('photos', id + '/' + pid); }
   async function list() { return ((await DB.all('projects')) || []).sort((a, b) => b.updated - a.updated); }
-  return { dirty, save, open, reset, remove, removePhoto, list, get id() { return id; }, rename(n) { name = n; dirty(); } };
+  return { dirty, save, flush, create, renameOf, open, reset, remove, removePhoto, list, get id() { return id; }, rename(n) { name = n; dirty(); } };
 })();
 
 /* ---------- photos ---------- */
@@ -512,18 +520,18 @@ function drawOverlay() {
   const g = main.querySelector(`svg[data-sid="${S.cur}"] .ovl`);
   const ms = multiItems();
   if (ms.length && g) {
-    const sw = S.size.W / 700;
+    const sw = Part.u() * .8;
     g.innerHTML = ms.map((it, k) => `<g transform="translate(${it.x} ${it.y}) rotate(${it.rot || 0} ${it.w / 2} ${it.h / 2})" pointer-events="none">
-      <rect width="${it.w}" height="${it.h}" fill="#e11d2e18" stroke="#e11d2e" stroke-width="${sw * 2}" stroke-dasharray="${sw * 6} ${sw * 4}"/>
+      <rect width="${it.w}" height="${it.h}" fill="#e11d2e18" stroke="#e11d2e" stroke-width="${sw * 1.6}" stroke-dasharray="${sw * 6} ${sw * 4}"/>
       <circle cx="${sw * 14}" cy="${sw * 14}" r="${sw * 11}" fill="#e11d2e"/><text x="${sw * 14}" y="${sw * 18.5}" font-size="${sw * 13}" text-anchor="middle" fill="#fff" font-family="sans-serif" font-weight="700">${k + 1}</text></g>`).join('');
     return;
   }
   const it = selItem();
   if (!it) return;
   if (g && it.grp && !S.crop) {   // a layout shows one box around all its parts
-    const sw = S.size.W / 900, ms = Frames.of(curSp(), it);
-    g.innerHTML = (ms.filter(i => i.kind === 'photo').length > 1 ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="none" stroke="#e11d2e" stroke-width="${sw}" stroke-dasharray="${sw * 5}" pointer-events="none"${it.rot ? ` transform="rotate(${it.rot} ${it.x + it.w / 2} ${it.y + it.h / 2})"` : ''}/>` : '') + Render.svgOverlay(Frames.frame(ms), S.size.W, false);
-  } else if (g) g.innerHTML = Render.svgOverlay(it, S.size.W, S.crop);
+    const sw = Part.u(), ms = Frames.of(curSp(), it);
+    g.innerHTML = (ms.filter(i => i.kind === 'photo').length > 1 ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="none" stroke="#e11d2e" stroke-width="${sw}" stroke-dasharray="${sw * 5}" pointer-events="none"${it.rot ? ` transform="rotate(${it.rot} ${it.x + it.w / 2} ${it.y + it.h / 2})"` : ''}/>` : '') + Render.svgOverlay(Frames.frame(ms), S.size.W, false, sw);
+  } else if (g) g.innerHTML = Render.svgOverlay(it, S.size.W, S.crop, Part.u());
 }
 function status() {
   const n = livePhotos().length, un = n - usedCounts().size;
@@ -840,7 +848,7 @@ function renderProps() {
   if (it && it.kind === 'photo' && it.photo != null && !multiItems().length) {
     el.insertAdjacentHTML('afterbegin', `<div class="pnav"><h3>${L('Box-olage photo', 'Photo in its box')}</h3>
       <div class="pad"><span></span><button data-pp="up" title="Mele">↑</button><span></span><button data-pp="left" title="Edakke">←</button><button data-pp="reset" title="${L('Madhya', 'Centre')}">⊙</button><button data-pp="right" title="Balakke">→</button><span></span><button data-pp="down" title="Kelage">↓</button><span></span></div>
-      <div class="btnrow"><button data-pp="zout">− Zoom</button><button data-pp="zin">+ Zoom</button><button data-pp="z1">${L('Full photo', 'Whole photo')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div></div>`);
+      <div class="btnrow"><button data-pp="zout">− Zoom</button><button data-pp="zin">+ Zoom</button><button data-pp="z1">${L('Full photo', 'Whole photo')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div>${see([it])}</div>`);
     el.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
       const p = selItem(), sp = curSp(); if (!p || !sp) return; snap(true); const d = b.dataset.pp, st = .06 / Math.max(1, p.zoom);
       if (d === 'left') p.px = Math.min(1, p.px + st); if (d === 'right') p.px = Math.max(0, p.px - st);
@@ -851,7 +859,14 @@ function renderProps() {
   }
   { const at = el.querySelector('#boxDock'), cv = Cover.panel(sp); if (cv) el.querySelector('.pnav') ? el.querySelector('.pnav').insertAdjacentHTML('afterend', cv) : at ? at.insertAdjacentHTML('beforebegin', cv) : el.insertAdjacentHTML('beforeend', cv); }
   const bdk = el.querySelector('#boxDock'); if (bdk) bdk.ontoggle = () => { S.boxOpen = bdk.open; };
+  if (multiItems().length) { const p = multiItems().filter(i => i.kind === 'photo'); el.insertAdjacentHTML('afterbegin', Part.panel() + (p.length ? `<div class="pnav">${see(p)}</div>` : '')); Part.bind(el); }
   Frames.bind(el); const pb = el.querySelector('#pageBox'); if (pb) pb.ontoggle = () => { S.pageOpen = pb.open; };
+}
+/* Opacity as in Photoshop, in percent; for one photo or all chosen ones */
+const see = l => { const v = Math.round((l[0].opacity ?? 1) * 100); return row('Opacity %', `<span class="rng"><input type="range" data-see min="0" max="100" step="1" value="${v}" style="--p:${v}%"><input type="number" class="val" data-see min="0" max="100" value="${v}"><button class="rs" data-see100 title="Reset">↺</button></span>`); };
+function setSee(v) {
+  const sp = curSp(), l = (multiItems().length ? multiItems() : [selItem()]).filter(i => i && i.kind === 'photo'); if (!l.length || !Number.isFinite(v)) return;
+  snap(); l.forEach(i => { i.opacity = clamp(v, 0, 100) / 100; }); l.length === 1 ? redrawItem(sp, l[0]) : drawSheet(sp);
 }
 function multiAction(d) {
   const sp = curSp(), ms = multiItems(); if (!ms.length) return;
@@ -925,7 +940,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
       ${row('Fade (white)', num('fade', it.fade, 0, .9, .02))}
       ${row('Blur', num('blur', it.blur, 0, H * .05, .002))}
       ${row('Lock (drag = crop)', `<input type="checkbox" data-k="lock" data-t="bool"${it.lock ? ' checked' : ''}>`)}
-      ${common(it)}${arrange}`;
+      ${it.photo != null ? posRows(it) + row('Rotate°', num('rot', it.rot || 0, -180, 180, 1)) : common(it)}${arrange}`;
   } else if (it.kind === 'text') {
     el.innerHTML = `<h3>Text</h3><textarea data-k="text" data-t="str">${it.text.replace(/</g, '&lt;')}</textarea>
       ${row('Style', `<select data-preset-apply><option value="">— apply a style —</option>${Object.entries(TEXT_PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('')}</select>`)}
@@ -958,6 +973,7 @@ function renderPropsInner(el, sp, it, idx, W, H) {
 
 $('#props').addEventListener('input', e => {
   const t = e.target, sp = curSp();
+  if (t.dataset.see != null) { if (t.value === '') return; setSee(+t.value); t.closest('.rng').querySelectorAll('[data-see]').forEach(o => { if (o !== t) o.value = t.value; if (o.type === 'range') fillRange(o); }); return; }
   if (t.dataset.sheet === 'accent') { snap(); sp.accent = t.value; drawSheet(sp); syncBarColor(sp); return; }
   const k = t.dataset.k; if (!k) return;
   if (k === 'bg' && !selItem()) { snap(); sp.bg = t.value; drawSheet(sp); return; }
@@ -993,6 +1009,7 @@ $('#props').addEventListener('change', e => {
 $('#props').addEventListener('click', e => {
   const t = e.target.closest('button,[data-sheetcol],[data-do]'); if (!t) return;
   const sp = curSp(), it = selItem(), { W, H } = S.size;
+  if (t.dataset.see100 != null) { snap(true); setSee(100); return renderProps(); }
   if (t.dataset.m) return multiAction(t.dataset.m);
   if (t.dataset.pside) { S.pside = t.dataset.pside; return renderProps(); }
   if (t.dataset.pstyle) {
@@ -1066,6 +1083,7 @@ main.addEventListener('click', e => {
   S.cur = sp.sid;
   if (a === 'jpg' || a === 'psd') return exportOne(i, a);
   if (a === 'grade') return Grade.open(i);
+  if ((a === 'next' || a === 'prev') && Part.chosen().length > 1) { if (curSp() === sp) return Part.step(a === 'next' ? 1 : -1); }
   snap(true);
   if (a === 'next' || a === 'prev') { nextLayout(sp, a === 'next' ? 1 : -1, i); S.sel = null; drawSheet(sp); }
   else if (a === 'tplnext') {
@@ -1164,9 +1182,12 @@ main.addEventListener('pointermove', e => {
   if (!drag) return;
   const { sp, it, orig, start } = drag, pt = svgPt(drag.svg, e), dx = pt.x - start.x, dy = pt.y - start.y, { W, H } = S.size;
   if (!drag.moved) { if (Math.hypot(dx, dy) < W / 1500) return; drag.moved = true; if (!Tools.copied()) snap(true); }
+  main.classList.toggle('moving', drag.mode === 'move' || drag.mode === 'group');
+  if (drag.mode === 'move' || drag.mode === 'group') { const was = !!drag.to; if (Part.over(drag, e)) { if (!was) { drawSheet(sp); $('#readout').hidden = true; } return; } }
   if (drag.mode === 'group') {
     drag.group.forEach(o => { o.i.x = o.x + dx; o.i.y = o.y + dy; });
-    drawSheet(sp);
+    const gi = drag.group.map(o => o.i), q = Part.line(sp, Part.around(gi), gi); gi.forEach(i => { i.x += q.dx; i.y += q.dy; });
+    drawSheet(sp); Part.lines(sp, q.lines);
     showReadout(e, `${drag.group.length} items  (${fmtD(dx)}, ${fmtD(dy)}) in`);
     return;
   }
@@ -1191,9 +1212,7 @@ main.addEventListener('pointermove', e => {
   }
   if (drag.mode === 'move') {
     it.x = orig.x + dx; it.y = orig.y + dy;
-    const tol = W / 300, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-    for (const gx of [W / 4, W / 2, W * 3 / 4]) if (Math.abs(cx - gx) < tol) it.x = gx - it.w / 2;
-    if (Math.abs(cy - H / 2) < tol) it.y = H / 2 - it.h / 2;
+    if (!it.rot) { const q = Part.line(sp, it, [it]); it.x += q.dx; it.y += q.dy; drag.lines = q.lines; }
   } else if (drag.mode === 'pan') {
     const b = Render.inset(it), r = Render.cover(S.photos[it.photo].ar, it.w - 2 * b, it.h - 2 * b, 0, 0, it.zoom);
     const ox = r.w - (it.w - 2 * b), oy = r.h - (it.h - 2 * b);
@@ -1224,15 +1243,15 @@ main.addEventListener('pointermove', e => {
     it.w = w; it.h = h; it.x = cx - w / 2; it.y = cy - h / 2;
     if (crop) Render.cropTo(it, orig, sgn[0] < 0 ? orig.w - w : 0, sgn[1] < 0 ? orig.h - h : 0);
   }
-  redrawItem(sp, it);
+  redrawItem(sp, it); if (drag.mode === 'move' && drag.lines) Part.lines(sp, drag.lines);
   showReadout(e, drag.mode === 'move' ? `X ${it.x.toFixed(2)}  Y ${it.y.toFixed(2)} in   (${fmtD(it.x - orig.x)}, ${fmtD(it.y - orig.y)})`
     : drag.mode === 'size' ? `W ${it.w.toFixed(2)} × H ${it.h.toFixed(2)} in` + (it.kind === 'text' ? `  ·  ${Math.round(it.size * 72)} pt` : '')
     : drag.mode === 'rot' ? `Rotate ${it.rot}°` : `Crop ${Math.round(it.px * 100)}% · ${Math.round(it.py * 100)}%  ·  Zoom ${it.zoom.toFixed(2)}×`);
 });
 const fmtD = v => (v >= 0 ? '+' : '') + v.toFixed(2);
 function showReadout(e, text) { const r = $('#readout'); r.textContent = text; r.style.left = (e.clientX + 16) + 'px'; r.style.top = (e.clientY + 18) + 'px'; r.hidden = false; }
-const endDrag = () => { $('#readout').hidden = true; if (drag && !drag.moved && drag.ask) { const { sp, it } = drag; drag = null; return Fill.touch(sp, it); } if (drag && drag.moved) { renderProps(); toast('Move aaythu — Undo (Ctrl+Z) ottidre vaapas', 1800); } drag = null; };
-main.addEventListener('pointerup', e => { if (drag && !drag.moved && drag.mode !== 'size' && drag.mode !== 'gsize' && drag.mode !== 'rot' && drag.mode !== 'grot' && !S.multi.length && drag.it.kind === 'photo' && drag.it.photo == null) drag.ask = true; endDrag(); });
+const endDrag = () => { $('#readout').hidden = true; if (main.classList.contains('moving')) { main.classList.remove('moving'); drawOverlay(); } Part.clear(); if (drag && !drag.moved && drag.ask) { const { sp, it } = drag; drag = null; return Fill.touch(sp, it); } if (drag && drag.moved) { renderProps(); toast('Move aaythu — Undo (Ctrl+Z) ottidre vaapas', 1800); } drag = null; };
+main.addEventListener('pointerup', e => { if (drag && drag.to) { const d = drag; drag = null; endDrag(); Part.drop(d, e); return; } if (drag && !drag.moved && drag.mode !== 'size' && drag.mode !== 'gsize' && drag.mode !== 'rot' && drag.mode !== 'grot' && !S.multi.length && drag.it.kind === 'photo' && drag.it.photo == null) drag.ask = true; endDrag(); });
 main.addEventListener('pointercancel', endDrag);
 main.addEventListener('dblclick', e => {
   const g = hitItem(e); if (!g) return;
@@ -1249,8 +1268,10 @@ function setView(z, e) {
   S.view = z; main.style.setProperty('--vz', z);
   $('#vzVal').textContent = Math.round(z * 100) + '%';
   main.scrollLeft = fx * main.scrollWidth - ax; main.scrollTop = fy * main.scrollHeight - ay;   // keep the spot under the mouse
+  drawOverlay();
 }
 function initView() {
+  addEventListener('resize', () => { clearTimeout(initView.t); initView.t = setTimeout(drawOverlay, 150); });
   $('#vzOut').onclick = () => setView(S.view / 1.25);
   $('#vzIn').onclick = () => setView(S.view * 1.25);
   $('#vzFit').onclick = () => setView(1);
@@ -1279,6 +1300,7 @@ document.addEventListener('drop', async e => {
   const svg = e.target.closest && e.target.closest('svg[data-sid]');
   const data = e.dataTransfer.getData('text/plain');
   if (e.dataTransfer.files.length && !data) {
+    if (Home.on) await Home.make();
     const ids = await addFiles(await dropped(e.dataTransfer), { noSheets: !!svg });
     if (svg && ids.length) dropPhoto(svg, e, ids[0]);
     return;
@@ -1292,7 +1314,7 @@ function dropPhoto(svg, e, pid) {
   const g = hitItem(e);
   const it = g && sp.items.find(i => i.id === g.dataset.id);
   if (it && it.kind === 'photo') { S.sel = it.id; replacePhoto(sp, it, pid); toast('Photo replace aaythu'); }
-  else addPhotoFree(pid, svgPt(svg, e));
+  else { const at = svgPt(svg, e), q = Part.hole(sp, at, S.photos[pid].ar); if (q) addToSheet(photoItem(q, pid, { shadow: S.size.H * .003, px: .5, py: .5, user: true })); else addPhotoFree(pid, at); }   // an empty place: it fills it
 }
 
 /* ---------- library click ---------- */
@@ -1318,6 +1340,7 @@ $('#tabbody').addEventListener('click', e => {
 
 /* ---------- keyboard ---------- */
 document.addEventListener('keydown', e => {
+  if (Home.on) { if (e.key === 'Escape' && $('#modal').hidden && Project.id && !e.target.matches('input')) Home.hide(); else if (e.key === 'Escape') $('#modal').hidden = true; return; }
   if (e.key === 'Escape' && !$('#modal').hidden) { $('#modal').hidden = true; return; }
   if (e.key === 'Enter' && !$('#modal').hidden && $('#modal [data-i="ok"]') && !e.target.matches('input,textarea')) { $('#modal [data-i="ok"]').click(); return; }
   if (!e.isComposing && e.target.matches('textarea,select,input') && (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || (e.target.type === 'number' && e.target.closest('#props')))))) { e.preventDefault(); return e.target.blur(); }   // as in Photoshop: Esc or Ctrl+Enter ends typing, the keys work again
@@ -1349,15 +1372,23 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- export ---------- */
-async function exportOne(i, kind) {
+/* asked = the folder was chosen already (many sheets in one go) */
+async function exportOne(i, kind, asked) {
+  if (!asked && !(await Disk.ask())) return false;
   toast(`Sheet ${i + 1} ${kind.toUpperCase()} ready maadtide…`, 60000);
   await new Promise(r => setTimeout(r, 30));
-  try { await (kind === 'psd' ? IO.exportPSD(i) : IO.exportJPG(i)); const em = emptyPlaces(S.spreads[i]); toast(`Sheet ${i + 1} ${kind.toUpperCase()} download aaythu · ${IO.dpiFor(S.spreads[i])} DPI${em ? ` · ${em} photo jaaga khaali ide` : ''}`, em ? 5000 : 2600); }
-  catch (err) { console.error(err); toast('Export aaglilla: ' + err.message, 6000); }
+  try { await (kind === 'psd' ? IO.exportPSD(i) : IO.exportJPG(i)); const em = emptyPlaces(S.spreads[i]); toast(`Sheet ${i + 1} ${kind.toUpperCase()} download aaythu · ${IO.dpiFor(S.spreads[i])} DPI${em ? ` · ${em} photo jaaga khaali ide` : ''}`, em ? 5000 : 2600); return true; }
+  catch (err) { console.error(err); toast('Export aaglilla: ' + err.message, 6000); return false; }
 }
-async function exportAll(kind) {
-  for (let i = 0; i < S.spreads.length; i++) { await exportOne(i, kind); await new Promise(r => setTimeout(r, 400)); }
-  toast(`${S.spreads.length} sheets ${kind.toUpperCase()} download aaythu`);
+async function exportAll(kind, list = S.spreads.map((_, i) => i)) {
+  if (!list.length) return toast(L('Sheets illa', 'There are no sheets')); if (!(await Disk.ask())) return;
+  if (kind === 'pdf') return exportPDF(list);
+  let n = 0; for (const i of list) { if (await exportOne(i, kind, true)) n++; await new Promise(r => setTimeout(r, 400)); }
+  if (n === list.length) toast(`${n} sheets ${kind.toUpperCase()} download aaythu`); else toast(L(`${n} / ${list.length} sheets maatra save aadvu`, `Only ${n} of ${list.length} sheets were saved`), 9000);
+}
+async function exportPDF(list) {   // all sheets in one file, every sheet a page
+  try { await IO.exportPDF(list, k => toast(L(`PDF: sheet ${k} / ${list.length}…`, `PDF: sheet ${k} of ${list.length}…`), 60000)); if (!Disk.on) toast('PDF download aaythu'); }
+  catch (err) { console.error(err); toast('Export aaglilla: ' + err.message, 6000); }
 }
 
 /* ---------- top bar & files ---------- */
@@ -1376,7 +1407,6 @@ function initTop() {
   $('#dpi').onchange = e => { S.exportDpi = e.target.value; Project.dirty(); };
   $('#projName').onchange = e => Project.rename(e.target.value.trim() || 'Album');
   $('#saveBtn').onclick = async () => { if (!livePhotos().length && !S.spreads.length) return toast('Save maadoke innu yenu illa'); await Project.save(); toast('Project save aaythu ✓'); };
-  $('#projBtn').onclick = showProjects;
   $('#filePsdSheet').onchange = async e => {
     const files = [...e.target.files]; e.target.value = '';
     for (const f of files) {
@@ -1390,6 +1420,7 @@ function initTop() {
   $('#jpgAll').onclick = () => S.spreads.length && exportAll('jpg');
   $('#gradeBtn').onclick = () => Grade.open();
   $('#psdAll').onclick = () => S.spreads.length && exportAll('psd');
+  $('#pdfAll').onclick = () => S.spreads.length && exportAll('pdf');
   document.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { S.tab = b.dataset.tab; renderTab(); } };
   $('#filePhotos').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; await addFiles(f, S.fview ? { folder: S.fview } : {}); };
   $('#fileReplace').onchange = async e => {
@@ -1441,8 +1472,7 @@ async function init() {
     const own = new Set(S.templates.map(t => t.id)); S.templates = [...((await DB.all('templates')) || []).filter(t => !own.has(t.id)).map(t => Object.assign(t, { name: cleanName(t.name) })), ...S.templates];
   }
   renderAll();
-  const last = localStorage.getItem('lokk-last-project' + Gate.suffix);
-  if (last && DB.ok()) await Project.open(last);
+  if (DB.ok()) await Home.show();
   // fonts are local files; load them so text measures right from the first sheet
   await Promise.all(FONTS.flatMap(f => [400, 700].map(w => document.fonts.load(`${w} 40px "${f}"`, /Kann/.test(f) ? 'Aa ಕನ್ನಡ' : 'Aa').catch(() => {}))));
 }
@@ -1585,27 +1615,6 @@ function openImport(ids) {
   m.ondblclick = e => { const t = e.target.closest('[data-k]'); if (t) { pick = +t.dataset.k; ok(); } };
   m.onkeydown = null;
 }
-/* ---------- projects window ---------- */
-async function showProjects() {
-  const list = await Project.list(), m = $('#modal');
-  m.innerHTML = `<div class="box"><div class="head"><b>My albums (projects)</b><span class="sp"></span><button data-p="new" class="primary">+ New album</button><button data-p="close">✕</button></div>
-    <p class="hint">Ella albums ee computer-alle save aagive, photos original quality-alli. Yaavudhe change maadidaga thanaagi save aagutte.</p>
-    <div class="plist">${list.map(p => `<div class="pitem${p.id === Project.id ? ' on' : ''}"><div><b>${p.name.replace(/</g, '&lt;')}</b><br><span class="muted">${p.photos.filter(Boolean).length} photos · ${p.spreads.length} sheets · ${p.size.H}×${p.size.W} · ${new Date(p.updated).toLocaleString('en-IN')}</span></div>
-      <span class="sp"></span><button data-p="open" data-id="${p.id}">Open</button><button data-p="del" data-id="${p.id}" class="danger">Delete</button></div>`).join('') || '<p class="hint">Innu save aada albums illa.</p>'}</div></div>`;
-  m.hidden = false;
-  m.onclick = async e => {
-    const b = e.target.closest('[data-p]');
-    if (!b) { if (e.target === m) m.hidden = true; return; }
-    const a = b.dataset.p;
-    if (a === 'close') m.hidden = true;
-    else if (a === 'new') { await Project.save(); Project.reset(); m.hidden = true; toast('Hosa album — photos upload maadi'); }
-    else if (a === 'open') { await Project.save(); m.hidden = true; toast('Open aagta ide…', 20000); await Project.open(b.dataset.id); toast('Album open aaythu'); }
-    else if (a === 'del') {
-      if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sure? Click again'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Delete'; }, 4000); return; }
-      await Project.remove(b.dataset.id); showProjects(); toast('Album delete aaythu');
-    }
-  };
-}
-Assist.init(); People.init(); Disk.init(); Tools.init();
+Assist.init(); People.init(); Disk.init(); Tools.init(); Home.init();
 initView(); Lang.init();
 Gate.ready.then(init);   // only after logging in

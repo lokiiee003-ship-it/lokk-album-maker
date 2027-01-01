@@ -246,6 +246,27 @@ const Act = (() => {
       if (k === 'duplicate') { const cp = ms.map(i => ({ ...JSON.parse(JSON.stringify(i)), id: uid(), x: i.x + H * .04, y: i.y + H * .04 })); sp.items.push(...cp); S.sel = cp[0].id; S.multi = []; }
       return L('Select maadiddu badalisde', 'Changed the selected item');
     },
+    async edit(a) {   // exact change of items by their number on the current sheet
+      const sp = one(a), { W, H } = S.size, its = list(a.items ?? a.item).map(n => sp.items[n - 1]).filter(i => i && !i.bdesign && !i.bdrop); if (!its.length) no('Aa item sheet-alli illa.', 'That item is not on the sheet.'); snap(true); const num = v => v != null && v !== '' && Number.isFinite(+v) ? +v : null;
+      for (const it of its) {
+        const w = num(a.w), h = num(a.h), k = it.w; if (it.grp) { delete it.cell; } if (w != null) it.w = clamp(w, .1, W * 1.5); if (h != null) it.h = clamp(h, .1, H * 1.5); if (it.kind === 'text' && w != null) it.size *= it.w / k;
+        if (num(a.x) != null) it.x = clamp(+a.x, -W * .5, W); if (num(a.y) != null) it.y = clamp(+a.y, -H * .5, H); if (num(a.rotate) != null) it.rot = clamp(+a.rotate, -180, 180);
+        if (num(a.opacity) != null) it.opacity = clamp(+a.opacity, 0, 100) / 100; if (num(a.zoom) != null && it.kind === 'photo') it.zoom = clamp(+a.zoom, 1, 4);
+        if (a.color) { const c = needColour(a.color); if (it.kind === 'art') it.tint = c; else if (it.kind === 'photo') it.borderColor = c; else it.color = c; }
+        if (a.order) { sp.items.splice(sp.items.indexOf(it), 1); a.order === 'back' ? sp.items.splice(sp.items.filter(i => i.bdesign || i.bdrop).length, 0, it) : sp.items.push(it); }
+      }
+      if (a.delete) { sp.items = sp.items.filter(i => !its.includes(i)); S.sel = null; S.multi = []; syncIds(sp); return L(`${its.length} items tegede`, `${its.length} items removed`); }
+      return L(`${its.length} items badalisde`, `${its.length} items changed`);
+    },
+    async select_items(a) { const sp = one(a), l = list(a.items).map(n => sp.items[n - 1]).filter(Boolean); if (!l.length) no('Aa items sheet-alli illa.', 'Those items are not on the sheet.'); show(sp); if (l.length > 1) S.multi = l.map(i => i.id); else S.sel = l[0].id; return L(`${l.length} items select aagive`, `${l.length} items selected`); },
+    async layout_part(a) {
+      const sp = one(a), P = placed(sp), l = a.places != null ? list(a.places).map(n => P[n - 1]).filter(Boolean) : sp === curSp() ? Part.chosen() : []; if (l.length < 2) no('Eradu athava jaasti photos select maadi.', 'Select two or more photos.');
+      show(sp); S.multi = l.map(i => i.id); Part.step(a.which === 'prev' ? -1 : 1); return L(`${l.length} photos layout maatra badalisde`, `Changed the layout of only ${l.length} photos`);
+    },
+    async move_photo(a) {
+      const from = one(a), to = S.spreads[(int(a.to) || 0) - 1], it = targets(a, from)[0]; if (!to || to === from) no('Yaava sheet-ge?', 'To which sheet?'); if (it.photo == null) no('Aa jaaga khaali ide.', 'That place is empty.'); snap(true);
+      from.items = from.items.filter(i => i !== it); syncIds(from); to.ids.push(it.photo); if (to.design === 'blank') to.design = pickDesign(to.ids.length, S.spreads.indexOf(to)); refit(to); build(to); show(to); return L(`Photo sheet ${sheetNo(from)} → ${sheetNo(to)}`, `Photo moved from sheet ${sheetNo(from)} to ${sheetNo(to)}`);
+    },
     async new_sheet(a) { const cur = a.sheet != null ? one(a) : curSp(), n = clamp(int(a.count) || 1, 1, 20); snap(true); let sp, at = cur ? S.spreads.indexOf(cur) + 1 : 0; for (let i = 0; i < n; i++) { sp = { sid: uid(), ids: [], design: 'blank', v: 0, accent: cur ? cur.accent : S.theme, bg: '#ffffff', items: [] }; S.spreads.splice(at++, 0, sp); } show(sp); return L(`Hosa sheet ${sheetNo(sp)} maadide`, `Made new sheet ${sheetNo(sp)}`); },
     async duplicate_sheet(a) { const sp = one(a); snap(true); const c = JSON.parse(JSON.stringify(sp)); c.sid = uid(); c.items.forEach(x => { x.id = uid(); }); delete c.folder; S.spreads.splice(S.spreads.indexOf(sp) + 1, 0, c); show(c); return L(`Sheet ${sheetNo(sp)} copy aaythu`, `Sheet ${sheetNo(sp)} copied`); },
     async delete_sheet(a) { const L2 = sheets(a), ns = L2.map(sheetNo), i = S.spreads.indexOf(L2[0]); snap(true); S.spreads = S.spreads.filter(s => !L2.includes(s)); S.cur = (S.spreads[i] || S.spreads[S.spreads.length - 1] || {}).sid || null; S.sel = null; return L(`Sheet ${ns.length > 8 ? ns.length + ' sheets' : ns.join(', ')} delete aaythu`, `Deleted ${ns.length > 8 ? ns.length + ' sheets' : 'sheet ' + ns.join(', ')}`); },
@@ -259,8 +280,8 @@ const Act = (() => {
     },
     async quality(a) { const v = ['300', '400', '600', 'auto'].includes(String(a.dpi)) ? String(a.dpi) : 'auto'; S.exportDpi = v; $('#dpi').value = v; return L('Print quality set aaythu', 'Print quality set'); },
     async export(a) {
-      const L2 = sheets({ sheet: a.sheet ?? 'all' }), kind = /psd/i.test(a.format) ? 'psd' : 'jpg';
-      later.push(async () => { for (const sp of L2) { await exportOne(S.spreads.indexOf(sp), kind); await new Promise(r => setTimeout(r, 400)); } }); return L(`${L2.length} sheet ${kind.toUpperCase()} download aagta ide`, `Downloading ${L2.length} sheets as ${kind.toUpperCase()}`);
+      const L2 = sheets({ sheet: a.sheet ?? 'all' }), kind = /psd/i.test(a.format) ? 'psd' : /pdf/i.test(a.format) ? 'pdf' : 'jpg';
+      later.push(() => exportAll(kind, L2.map(sp => S.spreads.indexOf(sp)))); return L(`${L2.length} sheet ${kind.toUpperCase()} download aagta ide`, `Downloading ${L2.length} sheets as ${kind.toUpperCase()}`);
     },
     async save() { later.push(() => Project.save()); return L('Save aaythu', 'Saved'); },
     async rename(a) { const n = String(a.name || '').trim().slice(0, 60); if (!n) no('Album hesaru heli.', 'Say the album name.'); $('#projName').value = n; Project.rename(n); return L(`Album hesaru "${esc(n)}"`, `Album name is now "${esc(n)}"`); },

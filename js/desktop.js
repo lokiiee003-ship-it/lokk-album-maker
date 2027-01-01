@@ -10,8 +10,11 @@ const Disk = (() => {
     return r.blob();
   }
   function init() {
-    if (!on) return; const b = document.createElement('button'); b.id = 'outDir'; b.textContent = '📂'; b.title = L('JPG / PSD save aago folder', 'The folder with the saved JPG / PSD files'); b.onclick = () => { A.album($('#projName').value); A.openOut(); }; $('#psdAll').after(b);
+    if (!on) return; const b = document.createElement('button'); b.id = 'outDir'; b.textContent = '📂'; b.title = L('Export aada files iro folder', 'The folder with the exported files'); b.onclick = () => { A.album($('#projName').value); A.openOut(); }; $('#pdfAll').after(b);
+    if (A.onClose) A.onClose(() => Project.id ? Project.flush() : null);   // closing the program: the last change is saved first
     A.onSaved(r => { if (r.error) toast(L('Save aaglilla: ', 'Could not save: ') + r.error, 9000); else toast('Save aaythu: ' + r.file, 6000); });
   }
-  return { on, file, path: f => on ? A.path(f) : '', before: () => { if (on) A.album($('#projName').value); }, init };
+  /* where should the files go? false = closed without choosing */
+  const ask = async () => !on || !A.pick || !!(await A.pick(L('Yelli save maadbeku anta folder select maadi', 'Choose the folder to save in')));
+  return { on, file, ask, path: f => on ? A.path(f) : '', before: () => { if (on) A.album($('#projName').value); }, init };
 })();

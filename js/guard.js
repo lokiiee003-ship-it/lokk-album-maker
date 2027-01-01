@@ -9,7 +9,7 @@
     var m = document.createElement('meta');
     m.httpEquiv = 'Content-Security-Policy';
     m.content = "default-src 'self'; frame-src https://challenges.cloudflare.com; script-src 'self' https://challenges.cloudflare.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; " +
-      "connect-src 'self' blob: data: https://ixoglgtvchxjgjtdjxol.supabase.co https://generativelanguage.googleapis.com http://127.0.0.1:11434 http://localhost:11434; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+      "connect-src 'self' blob: data: https://ixoglgtvchxjgjtdjxol.supabase.co https://generativelanguage.googleapis.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
     document.head.appendChild(m);
     var r = document.createElement('meta'); r.name = 'referrer'; r.content = 'no-referrer'; document.head.appendChild(r);
   }
