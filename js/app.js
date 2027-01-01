@@ -97,14 +97,14 @@ function undoRedo(from, to) {
 
 /* ---------- projects: saved on this computer (IndexedDB), original photo files kept as they are ---------- */
 const Project = (() => {
-  let id = null, name = '', timer = null, busy = false, again = false, warned = 0;
+  let id = null, name = '', timer = null, busy = false, again = false, warned = 0, bad = '';
   const label = t => { const el = $('#saveState'); if (el) el.textContent = t; };
   function dirty() { if (!id && !S.photos.length) return; label('Saving…'); clearTimeout(timer); timer = setTimeout(save, 1500); }
   async function save() {
     if (!DB.ok()) { label('Not saved (storage off)'); return; }
     if (!id && !livePhotos().length && !S.spreads.length) { label(''); return; }
     if (busy) { again = true; return; }
-    busy = true;
+    busy = true; bad = '';
     try {
       if (!id) { id = 'p' + Date.now().toString(36); name = name || 'Album ' + new Date().toLocaleDateString('en-IN'); $('#projName').value = name; }
       for (const p of S.photos) if (p && p.removed && p.saved) { await DB.del('photos', id + '/' + p.id); p.saved = false; }
@@ -119,7 +119,7 @@ const Project = (() => {
       const low = S.photos.filter(p => p && !p.removed && p.lite === 2).length;
       if (low) { if (low !== warned) toast(L(`Computer storage full: ${low} photos preview maatra save aagive. Ivattu ne export maadi, athava jaaga maadi photos matte upload maadi`, `Storage is full: only a preview of ${low} photos is saved. Export today, or free some space and upload the photos again`), 12000); warned = low; label(L('⚠ Storage full: preview maatra save', '⚠ Storage full: only previews saved')); }
       else label('Saved ✓ ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
-    } catch (e) { console.error(e); label('Save failed: ' + e.message); }
+    } catch (e) { console.error(e); bad = e.message || 'storage'; label('Save failed: ' + bad); toast(L('⚠ Album save aaglilla: ', '⚠ The album was not saved: ') + bad + L('. Matte try aagutte', '. Trying again'), 8000); clearTimeout(timer); timer = setTimeout(save, 8000); }
     busy = false;
     if (again) { again = false; save(); }
   }
@@ -151,7 +151,7 @@ const Project = (() => {
     $('#projName').value = name; $('#size').value = S.size.key; $('#dpi').value = S.exportDpi;
     $('#customSize').hidden = S.size.key !== 'custom';
     label('Opened ✓');
-    renderAll();
+    renderAll(); Disk.check(id);
     return true;
   }
   function reset() {
@@ -165,7 +165,7 @@ const Project = (() => {
   async function remove(pid) { await DB.del('projects', pid); await DB.delPrefix('photos', pid + '/'); if (pid === id) reset(); }
   async function removePhoto(pid) { if (id) await DB.del('photos', id + '/' + pid); }
   async function list() { return ((await DB.all('projects')) || []).sort((a, b) => b.updated - a.updated); }
-  return { dirty, save, flush, create, renameOf, open, reset, remove, removePhoto, list, get id() { return id; }, rename(n) { name = n; dirty(); } };
+  return { dirty, save, flush, create, renameOf, open, reset, remove, removePhoto, list, get id() { return id; }, get bad() { return bad; }, rename(n) { name = n; dirty(); } };
 })();
 
 /* ---------- photos ---------- */
@@ -1411,21 +1411,21 @@ document.addEventListener('keydown', e => {
 /* ---------- export ---------- */
 /* asked = the folder was chosen already (many sheets in one go) */
 async function exportOne(i, kind, asked) {
-  if (!asked && !(await Disk.ask())) return false;
+  if (!asked) { await Disk.ready([i]); if (!(await Disk.ask())) return false; }
   toast(`Sheet ${i + 1} ${kind.toUpperCase()} ready maadtide…`, 60000);
   await new Promise(r => setTimeout(r, 30));
-  try { await (kind === 'psd' ? IO.exportPSD(i) : IO.exportJPG(i)); const em = emptyPlaces(S.spreads[i]); toast(`Sheet ${i + 1} ${kind.toUpperCase()} download aaythu · ${IO.dpiFor(S.spreads[i])} DPI${em ? ` · ${em} photo jaaga khaali ide` : ''}`, em ? 5000 : 2600); return true; }
-  catch (err) { console.error(err); toast('Export aaglilla: ' + err.message, 6000); return false; }
+  try { await (kind === 'psd' ? IO.exportPSD(i) : IO.exportJPG(i)); const em = emptyPlaces(S.spreads[i]); toast(`Sheet ${i + 1} ${kind.toUpperCase()} save aaythu${Disk.last ? ': ' + Disk.last : ''} · ${IO.dpiFor(S.spreads[i])} DPI${em ? ` · ${em} photo jaaga khaali ide` : ''}`, Disk.on || em ? 5000 : 2600); return true; }
+  catch (err) { console.error(err); exportOne.why = err.message; toast('Export aaglilla: ' + err.message, 12000); return false; }
 }
 async function exportAll(kind, list = S.spreads.map((_, i) => i)) {
-  if (!list.length) return toast(L('Sheets illa', 'There are no sheets')); if (!(await Disk.ask())) return;
+  if (!list.length) return toast(L('Sheets illa', 'There are no sheets')); await Disk.ready(list); if (!(await Disk.ask())) return;
   if (kind === 'pdf') return exportPDF(list);
-  let n = 0; for (const i of list) { if (await exportOne(i, kind, true)) n++; await new Promise(r => setTimeout(r, 400)); }
-  if (n === list.length) toast(`${n} sheets ${kind.toUpperCase()} download aaythu`); else toast(L(`${n} / ${list.length} sheets maatra save aadvu`, `Only ${n} of ${list.length} sheets were saved`), 9000);
+  let n = 0, why = ''; for (const i of list) { if (await exportOne(i, kind, true)) n++; else why = exportOne.why; await new Promise(r => setTimeout(r, 400)); }
+  if (n === list.length) toast(`${n} sheets ${kind.toUpperCase()} save aaythu${Disk.last ? ': ' + Disk.last : ''}`, 7000); else toast(L(`${n} / ${list.length} sheets maatra save aadvu`, `Only ${n} of ${list.length} sheets were saved`) + (why ? ' · ' + why : ''), 15000);
 }
 async function exportPDF(list) {   // all sheets in one file, every sheet a page
-  try { await IO.exportPDF(list, k => toast(L(`PDF: sheet ${k} / ${list.length}…`, `PDF: sheet ${k} of ${list.length}…`), 60000)); if (!Disk.on) toast('PDF download aaythu'); }
-  catch (err) { console.error(err); toast('Export aaglilla: ' + err.message, 6000); }
+  try { await IO.exportPDF(list, k => toast(L(`PDF: sheet ${k} / ${list.length}…`, `PDF: sheet ${k} of ${list.length}…`), 60000)); toast('PDF save aaythu' + (Disk.last ? ': ' + Disk.last : ''), 7000); }
+  catch (err) { console.error(err); toast('Export aaglilla: ' + err.message, 15000); }
 }
 
 /* ---------- top bar & files ---------- */
@@ -1443,7 +1443,7 @@ function initTop() {
   $('#dpi').value = S.exportDpi;
   $('#dpi').onchange = e => { S.exportDpi = e.target.value; Project.dirty(); };
   $('#projName').onchange = e => Project.rename(e.target.value.trim() || 'Album');
-  $('#saveBtn').onclick = async () => { if (!livePhotos().length && !S.spreads.length) return toast('Save maadoke innu yenu illa'); await Project.save(); toast('Project save aaythu ✓'); };
+  $('#saveBtn').onclick = async () => { if (!livePhotos().length && !S.spreads.length) return toast('Save maadoke innu yenu illa'); await Project.flush(); if (!Project.bad && DB.ok()) toast(L('Album save aaythu ✓ (Home-alli ide)', 'Album saved ✓ (it is on the Home page)')); };
   $('#filePsdSheet').onchange = async e => {
     const files = [...e.target.files]; e.target.value = '';
     for (const f of files) {

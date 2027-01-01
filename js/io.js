@@ -20,7 +20,7 @@ const DB = (() => {
   const req = (store, mode, fn) => new Promise((res, rej) => {
     if (!db) return res(null);
     const t = db.transaction(store, mode), r = fn(t.objectStore(store));
-    t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error);
+    t.oncomplete = () => res(r && r.result); t.onerror = t.onabort = () => rej(t.error || new Error('storage'));
   });
   const range = pre => IDBKeyRange.bound(pre, pre + '\uffff');
   return { open, ok: () => !!db, put: (s, v) => req(s, 'readwrite', o => o.put(v)), del: (s, id) => req(s, 'readwrite', o => o.delete(id)),
@@ -49,12 +49,12 @@ const IO = (() => {
     if (b[2] === 0xFF && b[3] === 0xE0 && String.fromCharCode(b[6], b[7], b[8], b[9]) === 'JFIF') { b[13] = 1; b[14] = dpi >> 8; b[15] = dpi & 255; b[16] = dpi >> 8; b[17] = dpi & 255; }
     return b;
   }
-  function download(blob, name) {
+  async function download(blob, name) {
     Disk.before();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    document.body.appendChild(a); const done = Disk.on ? Disk.wrote(a.href) : null; a.click(); a.remove();
+    if (done) try { await done; } finally { URL.revokeObjectURL(a.href); } else setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
   function resources() {
     const cache = new Map();
@@ -84,7 +84,7 @@ const IO = (() => {
       const c = await composite(sp, res);
       const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 1));
       c.width = c.height = 0;
-      download(new Blob([setJpegDpi(await blob.arrayBuffer(), PPI)], { type: 'image/jpeg' }), fileName(i, 'jpg'));
+      await download(new Blob([setJpegDpi(await blob.arrayBuffer(), PPI)], { type: 'image/jpeg' }), fileName(i, 'jpg'));
     } finally { await res.close(); }
   }
 
@@ -106,7 +106,7 @@ const IO = (() => {
     }
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, `<< /Type /Pages /Count ${list.length} /Kids [${list.map((_, k) => page(k) + ' 0 R').join(' ')}] >>`);
     const x = len, n = 3 + list.length * 3; add(`xref\n0 ${n}\n0000000000 65535 f \n` + Array.from({ length: n - 1 }, (_, i) => String(at[i + 1]).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${n} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
-    download(new Blob(parts, { type: 'application/pdf' }), (($('#projName').value || 'Album').replace(/[<>:"/\\|?*]/g, '-').trim() || 'Album') + '.pdf');
+    await download(new Blob(parts, { type: 'application/pdf' }), (($('#projName').value || 'Album').replace(/[<>:"/\\|?*]/g, '-').trim() || 'Album') + '.pdf');
   }
 
   const layerName = it => it.kind === 'photo' ? (it.photo != null ? 'Photo - ' + S.photos[it.photo].name : 'Photo slot')
@@ -137,7 +137,7 @@ const IO = (() => {
         imageResources: { resolutionInfo: { horizontalResolution: PPI, horizontalResolutionUnit: 'PPI', widthUnit: 'Inches', verticalResolution: PPI, verticalResolutionUnit: 'PPI', heightUnit: 'Inches' } } };
       const buf = agPsd.writePsd(psd, { generateThumbnail: true });
       children.forEach(l => { l.canvas.width = l.canvas.height = 0; }); comp.width = comp.height = 0;
-      download(new Blob([buf], { type: 'image/vnd.adobe.photoshop' }), fileName(i, 'psd'));
+      await download(new Blob([buf], { type: 'image/vnd.adobe.photoshop' }), fileName(i, 'psd'));
     } finally { await res.close(); }
   }
 
