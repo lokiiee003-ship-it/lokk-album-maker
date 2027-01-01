@@ -401,7 +401,7 @@ input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border-radius: 50
 .carry { position: fixed; z-index: 60; pointer-events: none; display: flex; transform: translate(10px, 10px); opacity: .9; }
 .carry img { height: 84px; border: 2px solid #fff; border-radius: 4px; box-shadow: 0 6px 20px #000a; margin-right: -30px; }
 .carry b { align-self: flex-start; margin-left: 18px; background: var(--red); color: #fff; border-radius: 12px; padding: 2px 8px; }
-.partg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 330px; overflow: auto; margin: 6px 0; }
+.partg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 46vh; overflow: auto; margin: 6px 0; }
 .partg button { padding: 4px; border: 2px solid transparent; }
 .partg button.on { border-color: var(--red); }
 .partg svg { width: 100%; max-height: 110px; display: block; }

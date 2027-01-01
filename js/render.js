@@ -117,16 +117,16 @@ const Render = (() => {
     const p = crop && it.kind === 'photo' && it.photo != null && S.photos[it.photo]; let ghost = '';
     if (p) {   // crop: the rest of the photo shows faintly around the frame
       const b = border(it), r = cover(p.ar, w - 2 * b, h - 2 * b, it.px, it.py, it.zoom), x = b + r.x, y = b + r.y;
-      ghost = `<g pointer-events="none"><clipPath id="cropghost"><path clip-rule="evenodd" d="M${x} ${y}h${r.w}v${r.h}h${-r.w}zM0 0h${w}v${h}h${-w}z"/></clipPath><image href="${p.thumb}" x="${x}" y="${y}" width="${r.w}" height="${r.h}" preserveAspectRatio="none" opacity=".45" clip-path="url(#cropghost)"/><rect x="${x}" y="${y}" width="${r.w}" height="${r.h}" fill="none" stroke="#22c55e" stroke-width="${sw}" opacity=".7"/>
+      ghost = `<g pointer-events="none"><clipPath id="cropghost${it.id}"><path clip-rule="evenodd" d="M${x} ${y}h${r.w}v${r.h}h${-r.w}zM0 0h${w}v${h}h${-w}z"/></clipPath><image href="${p.thumb}" x="${x}" y="${y}" width="${r.w}" height="${r.h}" preserveAspectRatio="none" opacity=".45" clip-path="url(#cropghost${it.id})"/><rect x="${x}" y="${y}" width="${r.w}" height="${r.h}" fill="none" stroke="#22c55e" stroke-width="${sw}" opacity=".7"/>
         <path d="M${w / 3} 0V${h}M${w * 2 / 3} 0V${h}M0 ${h / 3}H${w}M0 ${h * 2 / 3}H${w}" stroke="#fff" stroke-opacity=".7" stroke-width="${sw}" fill="none"/></g>`;
     }
     return `<g transform="translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}">${ghost}
       <rect width="${w}" height="${h}" fill="none" stroke="${crop ? '#22c55e' : '#e11d2e'}" stroke-width="${sw * 1.2}" pointer-events="none"/>
       ${it.kind === 'text' || Math.min(w, h) < 34 * u ? '' : hd(w / 2, 0, 'n') + hd(w, h / 2, 'e') + hd(w / 2, h, 's') + hd(0, h / 2, 'w')}${hd(0, 0, 'nw') + hd(w, 0, 'ne') + hd(w, h, 'se') + hd(0, h, 'sw')}
       ${crop ? '' : `<line x1="${w / 2}" y1="${-hs / 2}" x2="${w / 2}" y2="${-hs * 2.4}" stroke="#e11d2e" stroke-width="${sw}"/><circle data-h="rot" cx="${w / 2}" cy="${-hs * 3}" r="${hs * .7}" fill="#e11d2e" style="cursor:grab"/>`}
-      <g data-h="close" style="cursor:pointer" transform="translate(${w + hs * 1.7} ${-hs * 1.7})"><title>Remove (close)</title>
+      ${crop === 'many' ? '</g>' : `<g data-h="close" style="cursor:pointer" transform="translate(${w + hs * 1.7} ${-hs * 1.7})"><title>Remove (close)</title>
         <circle r="${hs * 1.15}" fill="#111" stroke="#fff" stroke-width="${sw}"/>
-        <path d="M${-hs * .45} ${-hs * .45}L${hs * .45} ${hs * .45}M${hs * .45} ${-hs * .45}L${-hs * .45} ${hs * .45}" stroke="#fff" stroke-width="${sw * 1.6}" stroke-linecap="round"/></g></g>`;
+        <path d="M${-hs * .45} ${-hs * .45}L${hs * .45} ${hs * .45}M${hs * .45} ${-hs * .45}L${-hs * .45} ${hs * .45}" stroke="#fff" stroke-width="${sw * 1.6}" stroke-linecap="round"/></g></g>`}`;
   }
 
   /* ---------- canvas (print) ---------- */

@@ -39,25 +39,73 @@ const Part = (() => {
     const sp = curSp(), ms = chosen(); if (!sp || ms.length < 2) { st = null; return null; }
     const key = sp.sid + ':' + ms.map(i => i.id + '/' + i.photo).sort().join() + ':' + fill + ':' + S.size.W + 'x' + S.size.H;
     if (st && st.key === key && ms.every(i => { const q = st.now[i.id]; return q && Math.abs(q.x - i.x) + Math.abs(q.y - i.y) + Math.abs(q.w - i.w) + Math.abs(q.h - i.h) < .01; })) return st;
-    const b = around(ms.map(room)), pg = page(b), all = around([pg, b]), e = S.size.H * .17, grow = clip({ x: b.x - e, y: b.y - e, w: b.w + 2 * e, h: b.h + 2 * e }, all);
-    const others = sp.items.filter(i => !ms.includes(i) && (isPic(i) || i.kind === 'text' || ((i.kind === 'art' || i.kind === 'block') && i.user && !i.bdrop && !i.back && !big(i)))).map(i => ({ p: isPic(i), r: room(i) }));
-    const obs = others.filter(o => hits(o.r, grow) && (o.p || area(clip(o.r, b)) < area(o.r) * .25 || !hits(o.r, b))).map(o => o.r);
-    st = { key, sid: sp.sid, area: grow, at: -1, now: where(ms), list: options(ms, grow, obs) }; return st;
+    const b = around(ms.map(room)), { W, H } = S.size, pg = page(b), e = H * .17, all = clip(around([pg, b]), { x: 0, y: 0, w: W, h: H }), grow = clip({ x: b.x - e, y: b.y - e, w: b.w + 2 * e, h: b.h + 2 * e }, all);
+    const near = o => o.p || area(clip(o.r, b)) < area(o.r) * .25 || !hits(o.r, b), others = sp.items.filter(i => !ms.includes(i) && (isPic(i) || i.kind === 'text' || ((i.kind === 'art' || i.kind === 'block') && i.user && !i.bdrop && !i.back && !big(i)))).map(i => ({ i, p: isPic(i), r: room(i) }));
+    const obs = others.filter(o => hits(o.r, all) && near(o)).map(o => o.r), half = b.x + b.w <= W / 2 + .1 ? 0 : b.x >= W / 2 - .1 ? W / 2 : null;
+    st = { key, sid: sp.sid, view: half == null ? { x: 0, y: 0, w: W, h: H } : { x: half, y: 0, w: W / 2, h: H }, rest: others.filter(o => o.p && o.i.photo != null).map(o => ({ r: o.r, t: S.photos[o.i.photo].thumb })), at: -1, now: where(ms), list: options(ms, all, grow, obs) }; return st;
   }
   const where = ms => Object.fromEntries(ms.map(i => [i.id, { x: i.x, y: i.y, w: i.w, h: i.h }]));
-  function options(ms, box, obs) {
-    const g = gap(), R = Smart.rnd(ms.length * 31 + 7), list = ms.map(i => ({ id: i.id, ar: i.photo != null ? S.photos[i.photo].ar : i.w / i.h })), n = list.length, out = [], minSide = S.size.H * .08;
-    const ok = r => r.w > minSide && r.h > minSide, free = empties(box, obs, g).filter(ok), total = free.length ? Math.max(area(free[0]), area(box) - obs.reduce((s, o) => { const c = clip(o, box); return s + (c.w > 0 && c.h > 0 ? area(c) : 0); }, 0)) : 1;
-    const put = (p, r) => { const c = []; Smart.put(p.t, r.x + (r.w - p.w) / 2, r.y + (r.h - p.h) / 2, p.w, g, c); return c.map(q => ({ id: q.l.id, x: q.x, y: q.y, w: q.w, h: q.h })); };
-    const add = c => { const a = c.map(area), sum = a.reduce((x, y) => x + y, 0); out.push({ s: (1 - sum / total) * 6 + Math.max(0, .5 - Math.min(...a) / (sum / n)) * 8, c, k: c.map(r => [r.x, r.y, r.w, r.h].map(v => Math.round(v * 2)).join()).sort().join('|') }); };
-    for (const r of free.slice(0, 4)) Collage.page(list, r, g, R, fill, null).slice(0, 8).forEach(p => add(put(p, r)));
-    if (n > 1 && obs.length) for (const a of free.slice(0, 4)) {   // an L-shaped place: two blocks that fit together
-      const b = empties(box, [...obs, a], g).filter(ok)[0]; if (!b || area(b) < total * .07) continue;
-      const k0 = n * area(a) / (area(a) + area(b)); for (const k of new Set([Math.floor(k0), Math.ceil(k0)].map(k => clamp(k, 1, n - 1)))) {
-        for (const l of [list, [...list].reverse()]) { const A = Collage.page(l.slice(0, k), a, g, R, fill, null).slice(0, 3), B = Collage.page(l.slice(k), b, g, R, fill, null).slice(0, 2); for (const p of A) for (const q of B) add([...put(p, a), ...put(q, b)]); }
-      }
+  /* A block of photos: rows and columns inside each other. Its height is a * width + b, so no photo changes its shape. */
+  const leaf = l => ({ l, a: 1 / l.ar, b: 0 });
+  function join(kind, kids, g) {
+    if (kids.length === 1) return kids[0]; const G = (kids.length - 1) * g; if (kind === 'c') return { kind, kids, a: kids.reduce((x, k) => x + k.a, 0), b: kids.reduce((x, k) => x + k.b, 0) + G };
+    const s = kids.reduce((x, k) => x + 1 / k.a, 0); return { kind, kids, a: 1 / s, b: (kids.reduce((x, k) => x + k.b / k.a, 0) - G) / s };
+  }
+  function lay(t, x, y, w, g, out) {
+    const h = t.a * w + t.b; if (t.l) { out.push({ id: t.l.id, x, y, w, h }); return out; }
+    for (const k of t.kids) { const kw = t.kind === 'c' ? w : (h - k.b) / k.a; lay(k, x, y, kw, g, out); if (t.kind === 'c') y += k.a * kw + k.b + g; else x += kw + g; } return out;
+  }
+  const again = (t, f, g) => t.l ? leaf({ id: t.l.id, ar: t.l.ar * f }) : join(t.kind, t.kids.map(k => again(k, f, g)), g);
+  /* all ways to cut a list into rows and columns (few photos), or many random ones */
+  function splits(l, g, kind) {
+    if (l.length === 1) return [leaf(l[0])]; const out = [], other = kind === 'c' ? 'r' : 'c';
+    const rec = (rest, kids) => { if (!rest.length) { if (kids.length > 1) out.push(join(kind, kids, g)); return; } for (let k = 1; k <= rest.length - (kids.length ? 0 : 1); k++) for (const t of k === 1 ? [leaf(rest[0])] : splits(rest.slice(0, k), g, other)) rec(rest.slice(k), [...kids, t]); };
+    rec(l, []); return out;
+  }
+  function orders(l) { if (l.length < 2) return [l]; return l.flatMap((x, i) => orders([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [x, ...r])); }
+  const mix = (l, R) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function chance(l, g, R, kind) {
+    if (l.length === 1) return leaf(l[0]); const k = Math.min(l.length, 2 + Math.floor(R() * R() * 4)), cuts = mix([...Array(l.length - 1).keys()].map(i => i + 1), R).slice(0, k - 1).sort((a, b) => a - b), kids = []; let p = 0;
+    for (const c of [...cuts, l.length]) { kids.push(chance(l.slice(p, c), g, R, kind === 'c' ? 'r' : 'c')); p = c; } return join(kind, kids, g);
+  }
+  function trees(l, g, R) { const out = []; if (l.length <= 4) for (const o of orders(l)) out.push(...splits(o, g, 'c'), ...splits(o, g, 'r')); else for (let i = 0; i < 700; i++) out.push(chance(mix(l, R), g, R, i % 2 ? 'c' : 'r')); return out; }
+  /* one block in a free place: as big as it goes, or (fill) stretched to the whole place */
+  function fit(t, r, g) {
+    if (fill) { let lo = .45, hi = 2.2, u = t; for (let i = 0; i < 16; i++) { const m = Math.sqrt(lo * hi); u = again(t, m, g); if (u.a * r.w + u.b > r.h) lo = m; else hi = m; } const cut = Math.abs(Math.log(hi)); return cut > .5 ? null : { c: lay(u, r.x, r.y, r.w, g, []), cut, w: r.w, h: r.h }; }
+    let w = r.w, h = t.a * w + t.b; if (h > r.h) { h = r.h; w = (h - t.b) / t.a; } return w > .5 && h > .5 ? { c: lay(t, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, g, []), cut: 0, w, h } : null;
+  }
+  /* looser styles: up and down, steps, a big one in the middle, more space between */
+  function loose(l, r, g) {
+    const out = [], n = l.length, row = (k, gg, size = () => 1) => { const s = l.reduce((x, p, i) => x + p.ar * size(i), 0), h = Math.min(r.h * k, (r.w - gg * (n - 1)) / s), w = h * s + gg * (n - 1); let x = r.x + (r.w - w) / 2; return l.map((p, i) => { const c = { id: p.id, x, w: p.ar * h * size(i), h: h * size(i) }; x += c.w + gg; return c; }); };
+    const col = (k, gg, size = () => 1) => { const s = l.reduce((x, p, i) => x + size(i) / p.ar, 0), w = Math.min(r.w * k, (r.h - gg * (n - 1)) / s), h = w * s + gg * (n - 1); let y = r.y + (r.h - h) / 2; return l.map((p, i) => { const c = { id: p.id, y, w: w * size(i), h: w * size(i) / p.ar }; y += c.h + gg; return c; }); };
+    const ys = (c, f) => out.push(c.map((q, i) => ({ ...q, y: f(q, i) }))), xs = (c, f) => out.push(c.map((q, i) => ({ ...q, x: f(q, i) }))), top = c => { const m = Math.max(...c.map(q => q.h)), t = r.y + (r.h - m) / 2; return { t, m }; };
+    if (n <= 6) for (const gg of [g, g * 3]) { const c = row(.7, gg), d = Math.min(r.h - c[0].h, c[0].h * .45), y = r.y + (r.h - c[0].h - d) / 2; ys(c, (q, i) => y + (i % 2 ? d : 0)); ys(c, (q, i) => y + (i % 2 ? 0 : d)); if (n > 2) { ys(c, (q, i) => y + d * i / (n - 1)); ys(c, (q, i) => y + d * (1 - i / (n - 1))); } }
+    if (n <= 4) { const c = col(.72, g), m = Math.max(...c.map(q => q.w)), d = Math.min(r.w - m, m * .4), x = r.x + (r.w - m - d) / 2; xs(c, (q, i) => x + (i % 2 ? d : 0)); xs(c, (q, i) => x + (i % 2 ? 0 : d)); if (n > 2) { xs(c, (q, i) => x + d * i / (n - 1)); xs(c, (q, i) => x + d * (1 - i / (n - 1))); } }
+    if (n > 2 && n <= 7) { const mid = (n - 1) / 2; for (const f of [i => Math.abs(i - mid) < .6 ? 1 : .68, i => Math.abs(i - mid) < .6 ? .68 : 1, i => 1 - .4 * i / (n - 1), i => .6 + .4 * i / (n - 1)]) { const c = row(1, g, f), { t, m } = top(c); ys(c, q => t + (m - q.h) / 2); ys(c, q => t + m - q.h); ys(c, () => t); } }
+    { const c = row(1, g * 4), { t } = top(c); ys(c, () => t); } if (n <= 5) { const c = col(1, g * 4); xs(c, q => r.x + (r.w - q.w) / 2); xs(c, () => r.x + (r.w - Math.max(...c.map(q => q.w))) / 2); }
+    return out;
+  }
+  const MAX = 40;
+  function options(ms, all, grow, obs) {
+    const g = gap(), { H } = S.size, R = Smart.rnd(ms.length * 31 + 7), list = ms.map(i => ({ id: i.id, ar: i.photo != null ? S.photos[i.photo].ar : i.w / i.h })), n = list.length, pool = [], small = H * (n > 8 ? .07 : n > 5 ? .09 : .12);
+    const ok = r => r.w > H * .1 && r.h > H * .1, page = empties(all, obs, g).filter(ok), near = empties(grow, obs, g).filter(ok), places = []; for (const r of [...page.slice(0, 4), ...near.slice(0, 3)]) if (!places.some(q => Math.abs(q.x - r.x) + Math.abs(q.y - r.y) + Math.abs(q.w - r.w) + Math.abs(q.h - r.h) < 1)) places.push(r);
+    if (fill && n < 5) for (const r of page.slice(0, 2)) for (const k of [.72, .5]) places.push({ ...r, h: r.h * k, y: r.y + r.h * (1 - k) / 2 }, { ...r, h: r.h * k }, { ...r, y: r.y + r.h * (1 - k), h: r.h * k }, { ...r, w: r.w * k, x: r.x + r.w * (1 - k) / 2 }, { ...r, w: r.w * k }, { ...r, x: r.x + r.w * (1 - k), w: r.w * k });   // not only the whole place
+    if (!places.length) return []; const most = Math.max(...places.map(area)), T = trees(list, g, R), free = (c, k = .001) => c.every(a => a.x >= all.x - k && a.y >= all.y - k && a.x + a.w <= all.x + all.w + k && a.y + a.h <= all.y + all.h + k && !obs.some(o => hits(a, o)));
+    const add = (c, off = 0) => {
+      if (c.some(q => Math.min(q.w, q.h) < small) || !free(c)) return; const a = c.map(area), sum = a.reduce((x, y) => x + y, 0), top = Math.max(...a), q = v => Math.round(v / (H * .035));
+      pool.push({ s: (1 - Math.min(1, sum / most)) * 4 + Math.max(0, .45 - Math.min(...a) / (sum / n)) * 4 + off, c, k: c.map(r => [r.x, r.y, r.w, r.h].map(q).join()).sort().join('|'), f: c.map(r => { const b = around(c); return [(r.x - b.x) / b.w, (r.y - b.y) / b.h, r.w / b.w, r.h / b.h].map(v => Math.round(v * 9)).join(); }).sort().join('|'), big: c[a.indexOf(top)].id });
+    };
+    for (const r of places) { for (const t of T) { const p = fit(t, r, g); if (p) add(p.c, p.cut * 2); } if (!fill) for (const o of n < 4 ? orders(list) : [list, [...list].reverse(), mix(list, R), mix(list, R)]) loose(o, r, g).forEach(c => add(c, .5)); }
+    if (n > 1 && obs.length) for (const a of page.slice(0, 4)) {   // an L-shaped place: two blocks that fit together
+      const b = empties(all, [...obs, a], g).filter(ok)[0]; if (!b) continue; const k0 = n * area(a) / (area(a) + area(b));
+      for (const k of new Set([Math.floor(k0), Math.ceil(k0)].map(k => clamp(k, 1, n - 1)))) for (const l of [list, [...list].reverse()]) { const best = (ls, r) => trees(ls, g, R).slice(0, 200).map(t => fit(t, r, g)).filter(Boolean).sort((x, y) => y.w * y.h - x.w * x.h || x.cut - y.cut).slice(0, 4); const A = best(l.slice(0, k), a), B = best(l.slice(k), b); for (const p of A) for (const q of B) add([...p.c, ...q.c], p.cut + q.cut); }
     }
-    const seen = new Set(), r = []; for (const o of out.sort((a, b) => a.s - b.s)) { if (seen.has(o.k) || r.length >= 14) continue; seen.add(o.k); r.push(o.c); } return r;
+    /* first every different arrangement, then the same at another size or place, then with another photo as the big one */
+    pool.sort((a, b) => a.s - b.s); const out = [], keys = new Set(), forms = new Map(), take = o => { out.push(o); keys.add(o.k); forms.set(o.f, (forms.get(o.f) || 0) + 1); };
+    for (const o of pool) if (out.length < MAX && !keys.has(o.k) && !forms.has(o.f)) take(o);
+    for (const o of pool) if (out.length < MAX && !keys.has(o.k) && forms.get(o.f) < 3) take(o);
+    const done = new Set(out.map(o => o.k + o.big)); for (const o of pool) if (out.length < Math.min(MAX, 28) && !done.has(o.k + o.big)) { done.add(o.k + o.big); out.push(o); }
+    return out.map(o => o.c);
   }
   function use(k) {
     const sp = curSp(), ms = chosen(), s = look(); if (!s || !s.list.length) return toast(L('Ee photos-ge bere layout sigalilla', 'No other layout was found for these photos'));
@@ -68,10 +116,10 @@ const Part = (() => {
   const step = d => { const s = look(); if (!s) return; use(s.at < 0 ? (d > 0 ? 0 : s.list.length - 1) : s.at + d); };
   /* the first thing on the right when two or more photos are chosen */
   function panel() {
-    const s = look(); if (!s) return ''; const sp = curSp(), n = chosen().length, a = s.area, pic = Object.fromEntries(chosen().map(i => [i.id, i.photo]));
-    return `<div class="pnav partbox"><h3>▦ ${L(`Ee ${n} photos-ge maatra layout`, `Layout for only these ${n} photos`)}</h3><p class="hint">${L('Ondu layout click maadi. Sheet-alli bere photos haage irutte.', 'Click a layout. The other photos on the sheet stay as they are.')}</p>
+    const s = look(); if (!s) return ''; const sp = curSp(), n = chosen().length, a = s.view, rest = s.rest.map(o => `<image href="${o.t}" x="${o.r.x}" y="${o.r.y}" width="${o.r.w}" height="${o.r.h}" opacity=".3" preserveAspectRatio="xMidYMid slice"/>`).join(''), pic = Object.fromEntries(chosen().map(i => [i.id, i.photo]));
+    return `<div class="pnav partbox"><h3>▦ ${L(`Ee ${n} photos-ge maatra layout`, `Layout for only these ${n} photos`)} <small class="muted">${s.list.length}</small></h3><p class="hint">${L('Ondu layout click maadi. Sheet-alli bere photos haage irutte.', 'Click a layout. The other photos on the sheet stay as they are.')}</p>
       <div class="seg"><button class="small${fill ? '' : ' on'}" data-pf="0">${L('Photo poorti', 'Whole photos')}</button><button class="small${fill ? ' on' : ''}" data-pf="1">${L('Jaaga full (swalpa cut)', 'Fill (cut a little)')}</button></div>
-      <div class="partg">${s.list.map((c, k) => `<button data-part="${k}"${k === s.at ? ' class="on"' : ''}><svg viewBox="${a.x} ${a.y} ${a.w} ${a.h}" style="background:${Render.col(sp.bg, sp)}">${c.map(r => pic[r.id] != null ? `<image href="${S.photos[pic[r.id]].thumb}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" preserveAspectRatio="xMidYMid slice"/>` : `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#bbb"/>`).join('')}</svg></button>`).join('') || `<p class="hint">${L('Illi jaaga saaladu', 'There is not enough room here')}</p>`}</div>
+      <div class="partg">${s.list.map((c, k) => `<button data-part="${k}"${k === s.at ? ' class="on"' : ''}><svg viewBox="${a.x} ${a.y} ${a.w} ${a.h}" style="background:${Render.col(sp.bg, sp)}">${rest}${c.map(r => pic[r.id] != null ? `<image href="${S.photos[pic[r.id]].thumb}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" preserveAspectRatio="xMidYMid slice"/>` : `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#bbb"/>`).join('')}</svg></button>`).join('') || `<p class="hint">${L('Illi jaaga saaladu', 'There is not enough room here')}</p>`}</div>
       <div class="btnrow"><button data-partd="-1">◀</button><button data-partd="1">Layout ▶</button></div></div>`;
   }
   function bind(el) {

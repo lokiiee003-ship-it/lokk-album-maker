@@ -520,6 +520,7 @@ function drawOverlay() {
   const g = main.querySelector(`svg[data-sid="${S.cur}"] .ovl`);
   const ms = multiItems();
   if (ms.length && g) {
+    if (S.crop) { g.innerHTML = cropped().map(it => `<g data-mi="${it.id}">${Render.svgOverlay(it, S.size.W, 'many', Part.u())}</g>`).join(''); return; }
     const sw = Part.u() * .8;
     g.innerHTML = ms.map((it, k) => `<g transform="translate(${it.x} ${it.y}) rotate(${it.rot || 0} ${it.w / 2} ${it.h / 2})" pointer-events="none">
       <rect width="${it.w}" height="${it.h}" fill="#e11d2e18" stroke="#e11d2e" stroke-width="${sw * 1.6}" stroke-dasharray="${sw * 6} ${sw * 4}"/>
@@ -845,22 +846,34 @@ function renderProps() {
   if (it && it.grp && !multiItems().length) el.insertAdjacentHTML('afterbegin', Frames.props(sp, it) + dock);
   else if (!it && !multiItems().length) { const k = el.querySelector('.kbd'); k ? k.insertAdjacentHTML('beforebegin', dock) : el.insertAdjacentHTML('beforeend', dock); }
   /* a photo in its box: move it inside, zoom, crop - first thing on the right */
-  if (it && it.kind === 'photo' && it.photo != null && !multiItems().length) {
-    el.insertAdjacentHTML('afterbegin', `<div class="pnav"><h3>${L('Box-olage photo', 'Photo in its box')}</h3>
+  if (it && it.kind === 'photo' && it.photo != null && !multiItems().length) { el.insertAdjacentHTML('afterbegin', inBox([it])); bindBox(el); }
+  { const at = el.querySelector('#boxDock'), cv = Cover.panel(sp); if (cv) el.querySelector('.pnav') ? el.querySelector('.pnav').insertAdjacentHTML('afterend', cv) : at ? at.insertAdjacentHTML('beforebegin', cv) : el.insertAdjacentHTML('beforeend', cv); }
+  const bdk = el.querySelector('#boxDock'); if (bdk) bdk.ontoggle = () => { S.boxOpen = bdk.open; };
+  if (multiItems().length) { const p = multiItems().filter(i => i.kind === 'photo'); el.insertAdjacentHTML('afterbegin', (S.crop ? inBox(p) : '') + Part.panel() + (p.length && !S.crop ? inBox(p) : '')); Part.bind(el); bindBox(el); }
+  Frames.bind(el); const pb = el.querySelector('#pageBox'); if (pb) pb.ontoggle = () => { S.pageOpen = pb.open; };
+}
+/* the photos that are cropped now: the chosen one, or all chosen ones */
+const cropped = () => (multiItems().length ? multiItems() : [selItem()]).filter(i => i && i.kind === 'photo' && i.photo != null);
+/* move, zoom, crop and opacity of the photo inside its box */
+function inBox(l) {
+  const n = cropped().length, many = multiItems().length > 0, one = S.cropOne;
+  return `<div class="pnav"><h3>${many ? L(`Ee ${n} photos crop / zoom`, `Crop / zoom these ${n} photos`) : L('Box-olage photo', 'Photo in its box')}</h3>${n ? `
       <div class="pad"><span></span><button data-pp="up" title="Mele">↑</button><span></span><button data-pp="left" title="Edakke">←</button><button data-pp="reset" title="${L('Madhya', 'Centre')}">⊙</button><button data-pp="right" title="Balakke">→</button><span></span><button data-pp="down" title="Kelage">↓</button><span></span></div>
-      <div class="btnrow"><button data-pp="zout">− Zoom</button><button data-pp="zin">+ Zoom</button><button data-pp="z1">${L('Full photo', 'Whole photo')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div>${see([it])}</div>`);
-    el.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
-      const p = selItem(), sp = curSp(); if (!p || !sp) return; snap(true); const d = b.dataset.pp, st = .06 / Math.max(1, p.zoom);
+      <div class="btnrow"><button data-pp="zout">− Zoom</button><button data-pp="zin">+ Zoom</button><button data-pp="z1">${L('Full photo', 'Whole photo')}</button><button data-do="crop" class="${S.crop ? 'on' : ''}">${S.crop ? '✓ Crop' : 'Crop'}</button></div>` : ''}
+      ${many && S.crop && n > 1 ? `<div class="seg"><button class="small${one ? '' : ' on'}" data-c1="0">${L('Ella jothe crop', 'Crop all together')}</button><button class="small${one ? ' on' : ''}" data-c1="1">${L('Ondondu bere bere', 'One by one')}</button></div><p class="hint">${L('Green side / corner eLedre cut aagutte, photo drag = move, wheel = zoom. Enter = done', 'Pull a green side or corner to cut, drag the photo to move it, wheel to zoom. Enter when done')}</p>` : ''}${see(l)}</div>`;
+}
+function bindBox(el) {
+  el.querySelectorAll('[data-c1]').forEach(b => b.onclick = () => { S.cropOne = b.dataset.c1 === '1'; renderProps(); });
+  el.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
+    const l = cropped(), sp = curSp(), d = b.dataset.pp; if (!l.length || !sp) return; snap(true);
+    for (const p of l) {
+      const st = .06 / Math.max(1, p.zoom);
       if (d === 'left') p.px = Math.min(1, p.px + st); if (d === 'right') p.px = Math.max(0, p.px - st);
       if (d === 'up') p.py = Math.min(1, p.py + st); if (d === 'down') p.py = Math.max(0, p.py - st);
       if (d === 'reset') { p.px = .5; p.py = .5; } if (d === 'zin') p.zoom = Math.min(6, p.zoom * 1.12); if (d === 'zout') p.zoom = Math.max(1, p.zoom / 1.12); if (d === 'z1') { p.zoom = 1; p.px = .5; p.py = .5; }
-      drawSheet(sp); drawOverlay();
-    });
-  }
-  { const at = el.querySelector('#boxDock'), cv = Cover.panel(sp); if (cv) el.querySelector('.pnav') ? el.querySelector('.pnav').insertAdjacentHTML('afterend', cv) : at ? at.insertAdjacentHTML('beforebegin', cv) : el.insertAdjacentHTML('beforeend', cv); }
-  const bdk = el.querySelector('#boxDock'); if (bdk) bdk.ontoggle = () => { S.boxOpen = bdk.open; };
-  if (multiItems().length) { const p = multiItems().filter(i => i.kind === 'photo'); el.insertAdjacentHTML('afterbegin', Part.panel() + (p.length ? `<div class="pnav">${see(p)}</div>` : '')); Part.bind(el); }
-  Frames.bind(el); const pb = el.querySelector('#pageBox'); if (pb) pb.ontoggle = () => { S.pageOpen = pb.open; };
+    }
+    drawSheet(sp); drawOverlay();
+  });
 }
 /* Opacity as in Photoshop, in percent; for one photo or all chosen ones */
 const see = l => { const v = Math.round((l[0].opacity ?? 1) * 100); return row('Opacity %', `<span class="rng"><input type="range" data-see min="0" max="100" step="1" value="${v}" style="--p:${v}%"><input type="number" class="val" data-see min="0" max="100" value="${v}"><button class="rs" data-see100 title="Reset">↺</button></span>`); };
@@ -1153,6 +1166,10 @@ main.addEventListener('pointerdown', e => {
   const g1 = hitItem(e);
   if (S.hlWait && g1) { const i = sp.items.find(x => x.id === g1.dataset.id); if (i && i.kind === 'photo' && i.photo != null) { S.cur = sp.sid; return Assist.picked(i.photo); } }
   if ((e.ctrlKey || e.metaKey || e.shiftKey) && g1) { toggleMulti(sp, g1.dataset.id); return; }
+  if (S.crop && S.multi.length && S.cur === sp.sid) {   // crop of all chosen photos: a side / corner cuts, the photo itself moves
+    const id = h ? h.closest('[data-mi]')?.dataset.mi : g1 && g1.dataset.id, it = cropped().find(i => i.id === id);
+    if (it) { drag = { sp, it, mode: h ? 'mcrop' : 'mpan', handle: h && h.dataset.h, start: pt, orig: { ...it }, its: (S.cropOne ? [it] : cropped()).map(i => ({ i, o: { ...i } })), svg, moved: false }; svg.setPointerCapture(e.pointerId); return; }
+  }
   if (g1 && S.cur === sp.sid && S.multi.includes(g1.dataset.id)) {   // drag the whole group
     const group = multiItems();
     drag = { sp, it: group[0], mode: 'group', start: pt, group: group.map(i => ({ i, x: i.x, y: i.y })), orig: { ...group[0] }, svg, moved: false };
@@ -1184,6 +1201,11 @@ main.addEventListener('pointermove', e => {
   if (!drag.moved) { if (Math.hypot(dx, dy) < W / 1500) return; drag.moved = true; if (!Tools.copied()) snap(true); }
   main.classList.toggle('moving', drag.mode === 'move' || drag.mode === 'group');
   if (drag.mode === 'move' || drag.mode === 'group') { const was = !!drag.to; if (Part.over(drag, e)) { if (!was) { drawSheet(sp); $('#readout').hidden = true; } return; } }
+  if (drag.mode === 'mpan' || drag.mode === 'mcrop') {
+    if (drag.mode === 'mpan') drag.its.forEach(({ i, o }) => panPhoto(i, o, dx, dy));
+    else { const sg = SIDE[drag.handle], a = -(orig.rot || 0) * Math.PI / 180, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a), kx = Math.max(.02, 1 + sg[0] * lx / orig.w), ky = Math.max(.02, 1 + sg[1] * ly / orig.h); drag.its.forEach(({ i, o }) => cropBox(i, o, sg, kx, ky)); }
+    drawSheet(sp); showReadout(e, drag.mode === 'mpan' ? `Crop ${Math.round(it.px * 100)}% · ${Math.round(it.py * 100)}%` : `W ${it.w.toFixed(2)} × H ${it.h.toFixed(2)} in`); return;
+  }
   if (drag.mode === 'group') {
     drag.group.forEach(o => { o.i.x = o.x + dx; o.i.y = o.y + dy; });
     const gi = drag.group.map(o => o.i), q = Part.line(sp, Part.around(gi), gi); gi.forEach(i => { i.x += q.dx; i.y += q.dy; });
@@ -1248,6 +1270,20 @@ main.addEventListener('pointermove', e => {
     : drag.mode === 'size' ? `W ${it.w.toFixed(2)} × H ${it.h.toFixed(2)} in` + (it.kind === 'text' ? `  ·  ${Math.round(it.size * 72)} pt` : '')
     : drag.mode === 'rot' ? `Rotate ${it.rot}°` : `Crop ${Math.round(it.px * 100)}% · ${Math.round(it.py * 100)}%  ·  Zoom ${it.zoom.toFixed(2)}×`);
 });
+const SIDE = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1], n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+/* the photo moves inside its box by a distance on the sheet */
+function panPhoto(it, o, dx, dy) {
+  const b = Render.inset(it), r = Render.cover(S.photos[it.photo].ar, it.w - 2 * b, it.h - 2 * b, 0, 0, it.zoom), ox = r.w - (it.w - 2 * b), oy = r.h - (it.h - 2 * b);
+  const a = -(it.rot || 0) * Math.PI / 180, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);   // turned into the photo's own frame
+  if (ox > .001) it.px = clamp(o.px - lx / ox, 0, 1); if (oy > .001) it.py = clamp(o.py - ly / oy, 0, 1);
+}
+/* a side or corner of the box goes to a part (kx, ky) of its old size; the other side stays, the photo inside does not move */
+function cropBox(it, o, sgn, kx, ky) {
+  const b = Render.inset(o), r = Render.cover(S.photos[it.photo].ar, o.w - 2 * b, o.h - 2 * b, o.px, o.py, o.zoom), mn = S.size.H * .02, a = (o.rot || 0) * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], v = [-Math.sin(a), Math.cos(a)];
+  const w = sgn[0] ? clamp(o.w * kx, mn, sgn[0] < 0 ? o.w - r.x : r.x + r.w + 2 * b) : o.w, h = sgn[1] ? clamp(o.h * ky, mn, sgn[1] < 0 ? o.h - r.y : r.y + r.h + 2 * b) : o.h;
+  const cx = o.x + o.w / 2 + u[0] * sgn[0] * (w - o.w) / 2 + v[0] * sgn[1] * (h - o.h) / 2, cy = o.y + o.h / 2 + u[1] * sgn[0] * (w - o.w) / 2 + v[1] * sgn[1] * (h - o.h) / 2;
+  Object.assign(it, { w, h, x: cx - w / 2, y: cy - h / 2 }); delete it.cell; Render.cropTo(it, o, sgn[0] < 0 ? o.w - w : 0, sgn[1] < 0 ? o.h - h : 0);
+}
 const fmtD = v => (v >= 0 ? '+' : '') + v.toFixed(2);
 function showReadout(e, text) { const r = $('#readout'); r.textContent = text; r.style.left = (e.clientX + 16) + 'px'; r.style.top = (e.clientY + 18) + 'px'; r.hidden = false; }
 const endDrag = () => { $('#readout').hidden = true; if (main.classList.contains('moving')) { main.classList.remove('moving'); drawOverlay(); } Part.clear(); if (drag && !drag.moved && drag.ask) { const { sp, it } = drag; drag = null; return Fill.touch(sp, it); } if (drag && drag.moved) { renderProps(); toast('Move aaythu — Undo (Ctrl+Z) ottidre vaapas', 1800); } drag = null; };
@@ -1280,7 +1316,8 @@ function initView() {
 }
 main.addEventListener('wheel', e => {
   if (e.ctrlKey || e.metaKey) { e.preventDefault(); setView(S.view * Math.pow(1.0015, -e.deltaY), e); return; }
-  const g = hitItem(e), it = selItem();
+  const g = hitItem(e), it = selItem(), on = g && S.crop && S.multi.length && cropped().find(i => i.id === g.dataset.id);
+  if (on) { e.preventDefault(); snap(); const f = Math.pow(1.1, -e.deltaY / 100); (S.cropOne ? [on] : cropped()).forEach(i => { i.zoom = clamp(i.zoom * f, 1, 4); }); drawSheet(curSp()); return; }
   if (!g || !it || g.dataset.id !== it.id || it.kind !== 'photo' || !(S.crop || it.lock)) return;
   e.preventDefault(); snap();
   it.zoom = clamp(it.zoom * Math.pow(1.1, -e.deltaY / 100), 1, 4);

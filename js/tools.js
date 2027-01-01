@@ -21,7 +21,7 @@ const Tools = (() => {
       `<span class="tsw"><input type="color" id="tBg" value="${bg}" title="Background colour (X)"><input type="color" id="tFg" value="${fg}" title="Foreground colour (D, X)"></span><button data-tool="keys" title="Shortcuts (Ctrl+Alt+Shift+K)" aria-label="Shortcuts">⌨</button>`;
     $('#tFg').oninput = e => { fg = e.target.value; }; $('#tBg').oninput = e => { bg = e.target.value; }; main.dataset.tool = now();
   }
-  function set(k) { tool = k; if (k !== 'crop' && S.crop) { S.crop = false; drawOverlay(); renderProps(); } if (k === 'crop') { const it = selItem(); if (it && it.kind === 'photo' && it.photo != null) { S.crop = true; drawOverlay(); renderProps(); } } draw(); }
+  function set(k) { tool = k; if (k !== 'crop' && S.crop) { S.crop = false; drawOverlay(); renderProps(); } if (k === 'crop') { if (cropped().length) { S.crop = true; drawOverlay(); renderProps(); } } draw(); }
   function help() {
     const m = $('#modal'); m.innerHTML = `<div class="box"><div class="head"><b>⌨ Shortcuts</b><span class="sp"></span><button data-x="1">✕</button></div><table class="utable keys">${LIST.map(l => `<tr><td>${l[2]}</td><td><kbd>${l[1]}</kbd></td></tr>`).join('')}${KEYS.map(([n, k]) => `<tr><td>${n}</td><td><kbd>${k}</kbd></td></tr>`).join('')}</table></div>`;
     m.hidden = false; m.ondblclick = null; m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) m.hidden = true; };
@@ -40,7 +40,7 @@ const Tools = (() => {
       if (!e.altKey || e.ctrlKey || e.shiftKey) return; const g = hitItem(e), sp = spBySid(svg.dataset.sid), it = g && sp.items.find(i => i.id === g.dataset.id); if (!it || it.bdesign || it.bdrop) return;
       if (S.cur !== sp.sid || (S.sel !== it.id && !S.multi.includes(it.id))) select(sp.sid, it.id); dup = { sid: sp.sid, id: it.id }; snap(true); copyIn(sp, whole(sel()), 0); drawSheet(sp); return;   // the normal drag takes the new copy
     }
-    if (t === 'crop') { const g = hitItem(e), sp = spBySid(svg.dataset.sid), it = g && sp.items.find(i => i.id === g.dataset.id); if (e.target.closest('[data-h]')) return; if (it && it.kind === 'photo' && it.photo != null) { if (S.sel !== it.id || S.cur !== sp.sid) select(sp.sid, it.id); if (!S.crop) { S.crop = true; drawOverlay(); renderProps(); } } return; }
+    if (t === 'crop') { const g = hitItem(e), sp = spBySid(svg.dataset.sid), it = g && sp.items.find(i => i.id === g.dataset.id); if (e.target.closest('[data-h]') || (S.crop && it && S.cur === sp.sid && S.multi.includes(it.id))) return; if (it && it.kind === 'photo' && it.photo != null) { if (S.sel !== it.id || S.cur !== sp.sid) select(sp.sid, it.id); if (!S.crop) { S.crop = true; drawOverlay(); renderProps(); } } return; }
     stop(e); const sp = spBySid(svg.dataset.sid), p = svgPt(svg, e);
     if (t === 'zoom') return setView(S.view * (e.altKey ? 1 / 1.25 : 1.25), e);
     if (t === 'pick') return colour(e, sp);
